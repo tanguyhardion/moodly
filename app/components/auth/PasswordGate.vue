@@ -51,7 +51,7 @@ const passkey = usePasskey();
 const handlePasskey = async () => {
   isValidating.value = true;
   try {
-    await loginWithPasskey();
+    await loginWithPasskey(passkey.id.value ?? undefined);
   } catch (error) {
     // Cancelling the prompt (or the browser refusing it without a tap) isn't an error to show;
     // the button and the password form stay available

@@ -26,6 +26,7 @@ export function usePasskey() {
       // Still registered, but this device won't offer the unlock button
     }
     passkeyId.value = id;
+    void moodlyBackendService.prefetchPasskeyChallenge();
   }
 
   async function disable() {
@@ -36,10 +37,12 @@ export function usePasskey() {
       // Nothing to clean up
     }
     passkeyId.value = null;
+    moodlyBackendService.clearPasskeyChallenge();
   }
 
   return {
     supported: browserSupportsWebAuthn(),
+    id: readonly(passkeyId),
     enabled: computed(() => !!passkeyId.value),
     enable,
     disable,

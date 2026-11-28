@@ -5,6 +5,29 @@ import type { DailyEntry, MetricConfig, AppSettings, ApiResponse, WeatherData, E
 const LEGACY_DEFAULT_COLOR = "#1e40af";
 
 const SESSION_TOKEN_KEY = "moodly-session-token";
+const PASSKEY_CHALLENGE_KEY = "moodly-passkey-challenge";
+
+interface LoginChallenge {
+  options: PublicKeyCredentialRequestOptionsJSON;
+  challengeToken: string;
+  expiresAt: string;
+}
+
+/** A login challenge fetched ahead of time, so the passkey prompt doesn't wait on the network. */
+function readStoredChallenge(): LoginChallenge | null {
+  try {
+    const raw = localStorage.getItem(PASSKEY_CHALLENGE_KEY);
+    const stored = raw ? (JSON.parse(raw) as LoginChallenge) : null;
+    // Keep a minute of slack so it can't expire while the prompt is open
+    return stored && new Date(stored.expiresAt).getTime() > Date.now() + 60_000 ? stored : null;
+  } catch {
+    return null;
+  }
+}
+
+function fetchLoginChallenge(): Promise<LoginChallenge> {
+  return apiPost<LoginChallenge>("/api/verify-password", { action: "login-options" });
+}
 
 let apiBase = "";
 let onUnauthorized: () => void = () => {};
@@ -72,14 +95,45 @@ export const moodlyBackendService = {
 
   // --- Passkeys (Face ID / fingerprint) ---
   /** Prompts for Face ID / fingerprint, then exchanges the signed result for a session token. */
-  loginWithPasskey: async (): Promise<void> => {
-    const { options, challengeToken } = await apiPost<{ options: PublicKeyCredentialRequestOptionsJSON; challengeToken: string }>(
-      "/api/verify-password",
-      { action: "login-options" },
-    );
-    const response = await startAuthentication({ optionsJSON: options });
-    const session = await apiPost<SessionToken>("/api/verify-password", { action: "login-verify", challengeToken, response });
+  loginWithPasskey: async (passkeyId?: string): Promise<void> => {
+    const attempt = async ({ options, challengeToken }: LoginChallenge) => {
+      // Naming this device's passkey skips the account picker on some platforms
+      const optionsJSON = passkeyId && !options.allowCredentials?.length
+        ? { ...options, allowCredentials: [{ id: passkeyId, type: "public-key" as const }] }
+        : options;
+      const response = await startAuthentication({ optionsJSON });
+      // Kept through a cancelled prompt; once sent, the backend won't accept it again
+      moodlyBackendService.clearPasskeyChallenge();
+      return apiPost<SessionToken>("/api/verify-password", { action: "login-verify", challengeToken, response });
+    };
+
+    const stored = readStoredChallenge();
+    let session: SessionToken;
+    try {
+      session = await attempt(stored ?? (await fetchLoginChallenge()));
+    } catch (error) {
+      // A stored challenge the backend no longer accepts: retry once with a fresh one
+      if (!stored || !/invalid or expired/i.test((error as Error).message)) throw error;
+      session = await attempt(await fetchLoginChallenge());
+    }
     sessionStorage.setItem(SESSION_TOKEN_KEY, session.token);
+  },
+
+  /** Fetches and stores the next login challenge in the background. Best-effort. */
+  prefetchPasskeyChallenge: async (): Promise<void> => {
+    try {
+      localStorage.setItem(PASSKEY_CHALLENGE_KEY, JSON.stringify(await fetchLoginChallenge()));
+    } catch {
+      // The next unlock just fetches one itself
+    }
+  },
+
+  clearPasskeyChallenge: () => {
+    try {
+      localStorage.removeItem(PASSKEY_CHALLENGE_KEY);
+    } catch {
+      // Nothing stored
+    }
   },
 
   /** Registers a passkey on this device and returns its id. Needs a session. */
