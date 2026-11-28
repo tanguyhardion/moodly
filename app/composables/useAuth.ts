@@ -9,14 +9,25 @@ export function useAuth() {
     isAuthenticated.value = !!getSessionToken();
   };
 
+  // Get the next launch's passkey challenge now, so its prompt opens without a network wait
+  const prefetchPasskeyChallenge = () => {
+    try {
+      if (localStorage.getItem('moodly-passkey-id')) void moodlyBackendService.prefetchPasskeyChallenge();
+    } catch {
+      // No passkey on this device
+    }
+  };
+
   const login = async (password: string) => {
     await moodlyBackendService.login(password);
     isAuthenticated.value = true;
+    prefetchPasskeyChallenge();
   };
 
-  const loginWithPasskey = async () => {
-    await moodlyBackendService.loginWithPasskey();
+  const loginWithPasskey = async (passkeyId?: string) => {
+    await moodlyBackendService.loginWithPasskey(passkeyId);
     isAuthenticated.value = true;
+    prefetchPasskeyChallenge();
   };
 
   const logout = () => {
