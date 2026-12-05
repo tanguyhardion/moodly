@@ -6,11 +6,24 @@
 /* ============================================
    Tokens
    `--mood` / `--mood-ink` are set at runtime by useMoodTheme from the latest mood,
-   so the whole app tints with how the day is going.
+   so the whole app tints with how the day is going. Registered as colors so a change
+   fades instead of snapping; every token mixed from them follows along.
    ============================================ */
+@property --mood {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #f2a93b;
+}
+@property --mood-ink {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #2a1a05;
+}
+
 :root {
   --mood: #f2a93b;
   --mood-ink: #2a1a05;
+  transition: --mood 0.45s ease, --mood-ink 0.45s ease;
 
   --base: #ffffff;
   /* Neutrals are tinted with the current mood so cards pick up its shade. */

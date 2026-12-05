@@ -8,7 +8,7 @@
       width="496"
       height="496"
       rx="130"
-      class="fill-mood transition-[fill] duration-500"
+      class="fill-mood"
     />
     <g :class="variant === 'badge' ? 'fill-mood-ink stroke-mood-ink' : 'fill-mood-strong stroke-mood-strong'">
       <!-- Stylized M / pulse graph -->
