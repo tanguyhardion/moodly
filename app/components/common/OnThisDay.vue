@@ -15,7 +15,7 @@
 
 <script setup lang="ts">
 import { getCurrentDateString, parseLocalDateString } from '~/utils/helpers';
-import { MOOD_COLORS, findMoodMetric, moodLevel } from '~/utils/moodColors';
+import { MOOD_COLORS, moodLevel } from '~/utils/moodColors';
 
 const props = defineProps<{
   /** YYYY-MM-DD of the day being viewed */
@@ -26,7 +26,7 @@ defineEmits<{
   select: [date: string];
 }>();
 
-const { getEntryByDate, metricConfigs } = useMoodly();
+const { getEntryByDate, metricConfigs, mainMetric } = useMoodly();
 
 /** Same day shifted back, or null when it doesn't exist (e.g. Feb 29 a year ago, Mar 31 a month ago). */
 function sameDayBack(date: string, { years = 0, months = 0 }): string | null {
@@ -47,7 +47,7 @@ const lookBack = computed(() => {
     const entry = date ? getEntryByDate(date) : undefined;
     if (!date || !entry) continue;
 
-    const mood = findMoodMetric(metricConfigs.value);
+    const mood = mainMetric.value;
     const moodValue = mood ? entry.data[mood.id] : null;
     // Where you were, what you ticked, then a note if there is one; the line truncates what doesn't fit
     const parts: string[] = [];

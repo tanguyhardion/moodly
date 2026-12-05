@@ -25,19 +25,19 @@
 
       <div v-if="weatherMoodCorrelation.bestWeather || weatherMoodCorrelation.worstWeather" class="grid grid-cols-2 gap-3">
         <div v-if="weatherMoodCorrelation.bestWeather" class="card p-4">
-          <p class="eyebrow text-success">Best for {{ primaryMetric?.label || 'mood' }}</p>
+          <p class="eyebrow text-success">Best for {{ primaryMetric?.label }}</p>
           <p class="mt-1 font-display text-lg font-bold">{{ weatherMoodCorrelation.bestWeather.condition }}</p>
           <p v-if="primaryMetric" class="text-sm tabular-nums text-muted">avg {{ fmtNum(weatherMoodCorrelation.bestWeather.avgMood, primaryMetric) }}</p>
         </div>
         <div v-if="weatherMoodCorrelation.worstWeather" class="card p-4">
-          <p class="eyebrow text-danger">Lowest {{ primaryMetric?.label || 'mood' }}</p>
+          <p class="eyebrow text-danger">Worst for {{ primaryMetric?.label }}</p>
           <p class="mt-1 font-display text-lg font-bold">{{ weatherMoodCorrelation.worstWeather.condition }}</p>
           <p v-if="primaryMetric" class="text-sm tabular-nums text-muted">avg {{ fmtNum(weatherMoodCorrelation.worstWeather.avgMood, primaryMetric) }}</p>
         </div>
       </div>
 
       <div class="card p-3">
-        <p class="eyebrow px-2 pt-1 pb-2">{{ primaryMetric?.label || 'Mood' }} by condition</p>
+        <p class="eyebrow px-2 pt-1 pb-2">{{ primaryMetric?.label }} by condition</p>
         <ul class="flex flex-col">
           <li v-for="w in weatherInsights" :key="w.condition" class="flex items-center gap-3 rounded-2xl px-2 py-2.5 odd:bg-surface-2">
             <Icon :name="getWeatherIcon(w.icon)" size="18" class="shrink-0 text-muted" />

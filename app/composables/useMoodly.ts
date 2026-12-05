@@ -20,6 +20,8 @@ export function useMoodly() {
     saveConfig,
     hasMetrics,
     groupedMetrics,
+    mainMetricId,
+    mainMetric,
   } = useMetricConfig();
 
   const { darkMode, toggleDarkMode } = useDarkMode();
@@ -47,6 +49,8 @@ export function useMoodly() {
     saveConfig,
     hasMetrics,
     groupedMetrics,
+    mainMetricId,
+    mainMetric,
 
     // UI
     darkMode,

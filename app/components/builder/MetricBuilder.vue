@@ -6,7 +6,7 @@
         <div class="flex items-center justify-between gap-3 px-6 pt-6 pb-4">
           <div>
             <h2 id="builder-title" class="text-2xl font-extrabold">Your metrics</h2>
-            <p class="text-sm text-muted">What you track each day, in order.</p>
+            <p class="text-sm text-muted">What you track each day, in order. The <Icon name="solar:star-bold" size="13" class="align-[-2px]" /> marks your main metric: it colors the app and leads your Wrapped.</p>
           </div>
           <button class="icon-btn" type="button" title="Close" @click="close">
             <Icon name="solar:close-circle-bold" size="24" />
@@ -28,6 +28,8 @@
               :metric="metric"
               :isFirst="index === 0"
               :isLast="index === localMetrics.length - 1"
+              :isMain="metric.id === effectiveMainId"
+              @make-main="localMainId = metric.id"
               @edit="editMetric(index)"
               @delete="deleteMetric(index)"
               @move-up="moveUp(index)"
@@ -69,15 +71,17 @@
 
 <script setup lang="ts">
 import type { MetricConfig } from '~/types';
+import { findMainMetric } from '~/shared/scale';
 
 const props = defineProps<{
   modelValue: boolean;
   metrics: MetricConfig[];
+  mainMetricId: string | null;
 }>();
 
 const emit = defineEmits<{
   'update:modelValue': [value: boolean];
-  'save': [metrics: MetricConfig[]];
+  'save': [metrics: MetricConfig[], mainMetricId: string | null];
 }>();
 
 const isOpen = computed({
@@ -86,6 +90,9 @@ const isOpen = computed({
 });
 
 const localMetrics = ref<MetricConfig[]>([]);
+const localMainId = ref<string | null>(null);
+/** The main metric as it will be once saved: the chosen one, else the first scale metric. */
+const effectiveMainId = computed(() => findMainMetric(localMetrics.value, localMainId.value)?.id ?? null);
 const saving = ref(false);
 
 const showForm = ref(false);
@@ -95,6 +102,7 @@ const editingMetric = ref<MetricConfig | null>(null);
 watch(isOpen, (val) => {
   if (val) {
     localMetrics.value = JSON.parse(JSON.stringify(props.metrics));
+    localMainId.value = props.mainMetricId;
     document.body.style.overflow = 'hidden';
   } else {
     document.body.style.overflow = '';
@@ -156,7 +164,7 @@ async function saveConfig() {
   saving.value = true;
   try {
     localMetrics.value.forEach((m, i) => m.order = i);
-    emit('save', [...localMetrics.value]);
+    emit('save', [...localMetrics.value], localMainId.value);
     close();
   } finally {
     saving.value = false;

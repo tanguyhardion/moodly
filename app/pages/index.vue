@@ -115,7 +115,7 @@
       </button>
     </Transition>
 
-    <MetricBuilder v-model="showBuilder" :metrics="metricConfigs" @save="handleSaveConfig" />
+    <MetricBuilder v-model="showBuilder" :metrics="metricConfigs" :main-metric-id="mainMetricId" @save="handleSaveConfig" />
 
     <Transition name="toast">
       <div v-if="showToast" class="toast" role="status">
@@ -140,6 +140,7 @@ const {
   getEntryByDate,
   saveEntry,
   saveConfig,
+  mainMetricId,
   darkMode,
   isInitialized,
 } = useMoodly();
@@ -309,9 +310,9 @@ const isInitializingEntry = ref(false);
 const entryData = ref<MetricDataMap>({});
 
 // --- Mood tint follows the entry being edited ---
-const { moodMetric, setLiveMoodValue } = useMoodTheme();
+const { mainMetric, setLiveMoodValue } = useMoodTheme();
 watchEffect(() => {
-  const id = moodMetric.value?.id;
+  const id = mainMetric.value?.id;
   const value = id ? entryData.value[id] : null;
   setLiveMoodValue(typeof value === 'number' ? value : null);
 });
@@ -471,9 +472,9 @@ function handleDiscardDraft() {
   showToastNotification('Draft discarded');
 }
 
-async function handleSaveConfig(metrics: MetricConfig[]) {
+async function handleSaveConfig(metrics: MetricConfig[], newMainMetricId: string | null) {
   try {
-    await saveConfig(metrics);
+    await saveConfig(metrics, newMainMetricId);
     showToastNotification('Configuration saved!');
     // Re-init entry data with new metrics
     loadEntryForDate(selectedDateString.value);

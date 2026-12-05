@@ -46,7 +46,7 @@
           <span class="min-w-0 flex-1 truncate text-sm font-semibold">{{ t.label }}</span>
           <span
             class="flex shrink-0 items-center gap-0.5 text-[13px] font-bold tabular-nums"
-            :class="toneClass(t.direction === 'up' ? 1 : t.direction === 'down' ? -1 : 0)"
+            :class="toneClass(t.tone)"
           >
             <Icon :name="toneIcon(t.direction === 'up' ? 1 : t.direction === 'down' ? -1 : 0)" size="13" />
             {{ t.summary }}
@@ -67,11 +67,11 @@
           <p class="truncate text-sm font-semibold">
             {{ c.labelA }} <span class="font-normal text-faint">and</span> {{ c.labelB }}
           </p>
-          <span class="row-span-2 text-right text-sm font-bold tabular-nums" :class="toneClass(c.r)">
+          <span class="row-span-2 text-right text-sm font-bold tabular-nums" :class="toneClass(c.tone)">
             {{ c.r > 0 ? '+' : '' }}{{ (c.r * 100).toFixed(0) }}%
           </span>
           <div class="h-1.5 overflow-hidden rounded-full bg-surface-2">
-            <div class="h-full rounded-full" :class="c.r > 0 ? 'bg-success' : 'bg-danger'" :style="{ width: Math.abs(c.r) * 100 + '%' }" />
+            <div class="h-full rounded-full" :class="c.tone > 0 ? 'bg-success' : 'bg-danger'" :style="{ width: Math.abs(c.r) * 100 + '%' }" />
           </div>
         </div>
       </div>
@@ -99,7 +99,7 @@
               {{ fmtNum(t.avgWhenUnchecked, primaryMetric) }} without
             </p>
           </div>
-          <span class="flex shrink-0 items-center gap-0.5 text-sm font-bold tabular-nums" :class="toneClass(t.delta)">
+          <span class="flex shrink-0 items-center gap-0.5 text-sm font-bold tabular-nums" :class="toneClass(t.delta, primaryMetric)">
             <Icon :name="toneIcon(t.delta)" size="13" />
             {{ fmtNum(Math.abs(t.delta), primaryMetric) }}
           </span>
@@ -109,7 +109,8 @@
   </InsightSection>
 </template>
 <script setup lang="ts">
+import { DAY_NAMES } from '~/utils/insights';
+
 const { primaryMetric, dayOfWeekInfo, dayOfWeekChartData, trendData, correlationPairs, triggers } = useInsightsData();
 const { moodColor } = useMoodTheme();
-const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 </script>

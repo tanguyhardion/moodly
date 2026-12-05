@@ -4,7 +4,7 @@
       <div>
         <p class="eyebrow">Predicted {{ primaryMetric!.label }}</p>
         <p class="font-display text-5xl font-extrabold tabular-nums">{{ fmtNum(prediction!.value, primaryMetric) }}</p>
-        <p class="mt-1 flex items-center gap-1 text-sm font-semibold" :class="toneClass(directionSign)">
+        <p class="mt-1 flex items-center gap-1 text-sm font-semibold" :class="toneClass(directionSign, primaryMetric)">
           <Icon :name="toneIcon(directionSign)" size="14" />
           {{ directionSign > 0 ? 'Trending up' : directionSign < 0 ? 'Trending down' : 'Holding steady' }}
         </p>

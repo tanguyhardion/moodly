@@ -2,6 +2,7 @@ import type { CalculatedMetricConfig, DailyEntry, LocationValue, MetricConfig, N
 import { moodLevel, type MoodLevel } from '~/utils/moodColors';
 import { parseLocalDateString } from '~/utils/helpers';
 import { minsToTime, timeToMins } from '~/utils/statsMath';
+import { improvement, rangeShare, scaleSteps } from '~/shared/scale';
 
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const WEEKDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
@@ -12,6 +13,10 @@ const MIN_SAMPLES = 3;
 const MIN_MONTH_SAMPLES = 7;
 /** Minimum days on each side before a habit or place is said to lift your mood. */
 const MIN_BOOST_SAMPLES = 5;
+/** Smallest lift worth listing, as a share of the main metric's range. */
+const MIN_BOOST_SHARE = 0.04;
+/** Color levels that count as a good day (4 = Good, 5 = Great). */
+const GOOD_LEVEL: MoodLevel = 4;
 
 /** A run of consecutive days, with every date in it. */
 export interface Stretch {
@@ -46,7 +51,7 @@ export interface Boost {
   label: string;
   icon?: string;
   kind: 'habit' | 'place';
-  /** Mood on these days minus mood on the other days */
+  /** How much better the main metric was on these days than on the others (positive = better, whatever its direction) */
   delta: number;
   withAvg: number;
   dates: string[];
@@ -94,10 +99,10 @@ export interface WrappedStats {
   bestMonth: GroupStat | null;
   hardestMonth: GroupStat | null;
   bestWeekday: GroupStat | null;
-  /** Lowest mood value that counts as a good day (level 4+) */
+  /** The least good value that still counts as a good day: "this or more", or "this or less" when lower is better */
   goodThreshold: number | null;
   longestGoodStretch: Stretch | null;
-  /** Every day at the year's top mood value, newest first */
+  /** Every day at the year's best value of the main metric, newest first */
   bestDays: DayValue[];
   topPlaces: CountStat[];
   topHabits: CountStat[];
@@ -144,6 +149,7 @@ export function computeWrapped(
   year: number,
   allEntries: DailyEntry[],
   metrics: MetricConfig[],
+  /** The user's main metric; "mood" below means its readings, whatever it measures. */
   mood: SliderMetricConfig | null,
 ): WrappedStats {
   const entries = allEntries
@@ -187,20 +193,17 @@ export function computeWrapped(
   const months = MONTHS.map((_, i) => group(byMonth, i));
   const weekdays = [1, 2, 3, 4, 5, 6, 0].map(i => group(byWeekday, i));
   const byAvg = (groups: GroupStat[], min: number) =>
-    groups.filter(g => g.avg !== null && g.dates.length >= min).sort((a, b) => b.avg! - a.avg!);
+    groups.filter(g => g.avg !== null && g.dates.length >= min).sort((a, b) => improvement(b.avg! - a.avg!, mood));
   const rankedMonths = byAvg(months, MIN_MONTH_SAMPLES);
   const bestMonth = rankedMonths[0] ?? null;
   const hardestMonth = rankedMonths.length > 1 ? rankedMonths[rankedMonths.length - 1]! : null;
 
-  let goodThreshold: number | null = null;
-  if (mood) {
-    const step = mood.step || 1;
-    for (let v = mood.min; v <= mood.max + 1e-9; v += step) {
-      if (moodLevel(v, mood) >= 4) { goodThreshold = Math.round(v * 100) / 100; break; }
-    }
-  }
+  const isGood = (value: number) => !!mood && moodLevel(value, mood) >= GOOD_LEVEL;
+  // Good values sit at the scale's best end, so the threshold is the good value nearest the worst end
+  const goodValues = mood ? scaleSteps(mood).filter(isGood) : [];
+  const goodThreshold = goodValues.length ? (mood!.lowerIsBetter ? goodValues[goodValues.length - 1]! : goodValues[0]!) : null;
 
-  const topValue = readings.reduce((m, r) => Math.max(m, r.value), -Infinity);
+  const topValue = readings.reduce<number | null>((best, r) => (best === null || improvement(r.value - best, mood) > 0 ? r.value : best), null);
   const bestDays = readings.filter(r => r.value === topValue).reverse();
 
   // --- Places, habits and the rest of the metrics ---
@@ -278,13 +281,13 @@ export function computeWrapped(
   // --- What lifted your mood: days with a habit or place vs. the days without ---
   const boosts: Boost[] = [];
   if (mood && readings.length >= MIN_BOOST_SAMPLES * 2) {
-    const minDelta = (mood.max - mood.min) * 0.04;
+    const minDelta = rangeShare(mood, MIN_BOOST_SHARE, 0);
     const consider = (label: string, kind: Boost['kind'], dates: string[], icon?: string) => {
       const set = new Set(dates);
       const withV = readings.filter(r => set.has(r.date)).map(r => r.value);
       const withoutV = readings.filter(r => !set.has(r.date)).map(r => r.value);
       if (withV.length < MIN_BOOST_SAMPLES || withoutV.length < MIN_BOOST_SAMPLES) return;
-      const delta = avg(withV)! - avg(withoutV)!;
+      const delta = improvement(avg(withV)! - avg(withoutV)!, mood);
       if (delta > minDelta) boosts.push({ label, icon, kind, delta, withAvg: avg(withV)!, dates });
     };
     for (const h of habits) consider(h.label, 'habit', h.dates, h.icon);
@@ -309,7 +312,7 @@ export function computeWrapped(
     hardestMonth,
     bestWeekday: byAvg(weekdays, MIN_SAMPLES)[0] ?? null,
     goodThreshold,
-    longestGoodStretch: mood ? longestStretch(readings.filter(r => moodLevel(r.value, mood) >= 4).map(r => r.date)) : null,
+    longestGoodStretch: mood ? longestStretch(readings.filter(r => isGood(r.value)).map(r => r.date)) : null,
     bestDays,
     topPlaces,
     topHabits,

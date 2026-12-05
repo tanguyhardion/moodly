@@ -12,10 +12,24 @@
         <span v-if="metric.group" class="shrink-0 rounded-full bg-surface px-2 py-0.5 text-[11px] font-medium text-muted">
           {{ metric.group }}
         </span>
+        <span v-if="isMain" class="shrink-0 rounded-full bg-mood px-2 py-0.5 text-[11px] font-semibold text-mood-ink">
+          Main
+        </span>
       </div>
       <span class="text-[13px] text-muted">{{ getTypeLabel(metric.type) }}</span>
     </div>
     <div class="flex shrink-0 items-center">
+      <button
+        v-if="isScaleMetric(metric)"
+        class="icon-btn size-8"
+        :class="isMain ? 'text-mood-strong' : ''"
+        :title="isMain ? 'Main metric' : 'Make main metric'"
+        :aria-pressed="isMain"
+        type="button"
+        @click="emit('make-main')"
+      >
+        <Icon :name="isMain ? 'solar:star-bold' : 'solar:star-linear'" size="16" />
+      </button>
       <button class="icon-btn size-8" :disabled="isFirst" title="Move up" type="button" @click="emit('move-up')">
         <Icon name="solar:alt-arrow-up-bold" size="16" />
       </button>
@@ -35,11 +49,14 @@
 <script setup lang="ts">
 import type { MetricConfig, MetricType } from '~/types';
 import { METRIC_TYPE_OPTIONS } from '~/types';
+import { isScaleMetric } from '~/shared/scale';
 
 defineProps<{
   metric: MetricConfig;
   isFirst: boolean;
   isLast: boolean;
+  /** This is the metric the app revolves around (tint, Wrapped, reminders). */
+  isMain: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -47,6 +64,7 @@ const emit = defineEmits<{
   'delete': [];
   'move-up': [];
   'move-down': [];
+  'make-main': [];
 }>();
 
 function getTypeLabel(type: MetricType): string {

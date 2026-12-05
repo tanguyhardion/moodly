@@ -90,10 +90,10 @@
             </template>
 
             <!-- Mood -->
-            <template v-else-if="chapter.id === 'mood' && moodMetric && stats.avgMood !== null">
+            <template v-else-if="chapter.id === 'mood' && mainMetric && stats.avgMood !== null">
               <p class="eyebrow">Average {{ moodLabel }}</p>
               <p class="big" :style="{ color: levelColor(stats.avgMood) }">
-                <CountUp :value="stats.avgMood" :decimals="1" /><span class="text-2xl text-muted">/{{ moodMetric.max }}</span>
+                <CountUp :value="stats.avgMood" :decimals="1" /><span class="text-2xl text-muted">/{{ mainMetric.max }}</span>
               </p>
               <div class="w-full max-w-md">
                 <div class="flex h-5 overflow-hidden rounded-full" aria-hidden="true">
@@ -131,7 +131,7 @@
             </template>
 
             <!-- Month by month -->
-            <template v-else-if="chapter.id === 'months' && moodMetric">
+            <template v-else-if="chapter.id === 'months' && mainMetric">
               <p class="eyebrow">Month by month</p>
               <div class="flex h-44 w-full max-w-md items-end gap-1.5">
                 <button
@@ -201,12 +201,12 @@
             <template v-else-if="chapter.id === 'good' && stats.longestGoodStretch">
               <p class="eyebrow">Your longest good stretch</p>
               <p class="big"><CountUp :value="stats.longestGoodStretch.dates.length" /></p>
-              <p class="lead">days in a row with {{ moodLabel }} {{ stats.goodThreshold }} or more, {{ rangeText(stats.longestGoodStretch) }}.</p>
+              <p class="lead">days in a row with {{ moodLabel }} {{ stats.goodThreshold }} or {{ mainMetric?.lowerIsBetter ? 'less' : 'more' }}, {{ rangeText(stats.longestGoodStretch) }}.</p>
               <WrappedDays :dates="stats.longestGoodStretch.dates" :year="year" class="w-full" />
             </template>
 
             <!-- Best days -->
-            <template v-else-if="chapter.id === 'best' && moodMetric">
+            <template v-else-if="chapter.id === 'best' && mainMetric">
               <p class="eyebrow">Your best days</p>
               <p class="lead">
                 <strong class="text-ink">{{ stats.bestDays.length }}</strong>
@@ -247,9 +247,9 @@
             </template>
 
             <!-- What lifted you -->
-            <template v-else-if="chapter.id === 'lifts' && moodMetric">
+            <template v-else-if="chapter.id === 'lifts' && mainMetric">
               <p class="eyebrow">What lifted your {{ moodLabel }}</p>
-              <p class="lead">On these days your {{ moodLabel }} ran higher than on the rest.</p>
+              <p class="lead">On these days your {{ moodLabel }} was better than on the rest.</p>
               <div class="flex w-full max-w-md flex-col gap-2">
                 <button
                   v-for="(b, i) in stats.boosts"
@@ -365,6 +365,7 @@
 <script setup lang="ts">
 import { defineComponent, h, resolveComponent, type PropType } from 'vue';
 import { MOOD_COLORS, moodLevel, type MoodLevel } from '~/utils/moodColors';
+import { goodness } from '~/shared/scale';
 import { computeWrapped, formatMetricNumber, MONTHS, WEEKDAYS, type Stretch } from '~/utils/wrapped';
 import { parseLocalDateString } from '~/utils/helpers';
 
@@ -374,7 +375,7 @@ const LEVELS: MoodLevel[] = [1, 2, 3, 4, 5];
 const LEVEL_NAMES: Record<MoodLevel, string> = { 1: 'Rough', 2: 'Low', 3: 'Okay', 4: 'Good', 5: 'Great' };
 
 const { entries, metricConfigs, isLoading, isConfigLoading } = useMoodly();
-const { moodMetric } = useMoodTheme();
+const { mainMetric } = useMoodTheme();
 const { focus, toggleFocus } = useWrappedFocus();
 const route = useRoute();
 const router = useRouter();
@@ -388,13 +389,13 @@ const year = computed(() => {
 });
 const isFinished = computed(() => year.value < new Date().getFullYear());
 
-const stats = computed(() => computeWrapped(year.value, entries.value, metricConfigs.value, moodMetric.value));
-const moodLabel = computed(() => moodMetric.value?.label.toLowerCase() ?? 'mood');
+const stats = computed(() => computeWrapped(year.value, entries.value, metricConfigs.value, mainMetric.value));
+const moodLabel = computed(() => mainMetric.value?.label.toLowerCase() ?? 'mood');
 
 // --- Chapters: only the ones there is something to say about ---
 const chapters = computed<Chapter[]>(() => {
   const s = stats.value;
-  const hasMood = !!moodMetric.value && s.avgMood !== null;
+  const hasMood = !!mainMetric.value && s.avgMood !== null;
   const list: (Chapter | false)[] = [
     { id: 'intro', title: 'Your year', icon: 'solar:gift-bold' },
     { id: 'days', title: 'Showing up', icon: 'solar:calendar-mark-bold' },
@@ -504,7 +505,7 @@ const summaryTiles = computed(() => {
     { label: 'Days logged', value: String(s.daysLogged), chapter: 'days' },
   ];
   if (s.longestStreak) tiles.push({ label: 'Longest streak', value: `${s.longestStreak.dates.length} days`, chapter: 'days' });
-  if (s.avgMood !== null && moodMetric.value) tiles.push({ label: `Average ${moodLabel.value}`, value: `${s.avgMood.toFixed(1)}/${moodMetric.value.max}`, chapter: 'mood' });
+  if (s.avgMood !== null && mainMetric.value) tiles.push({ label: `Average ${moodLabel.value}`, value: `${s.avgMood.toFixed(1)}/${mainMetric.value.max}`, chapter: 'mood' });
   if (s.bestMonth) tiles.push({ label: 'Best month', value: MONTHS[s.bestMonth.key]!, chapter: 'months' });
   if (s.bestWeekday) tiles.push({ label: 'Best weekday', value: WEEKDAYS[s.bestWeekday.key]!, chapter: 'weekdays' });
   if ((s.longestGoodStretch?.dates.length ?? 0) > 1) tiles.push({ label: 'Good stretch', value: `${s.longestGoodStretch!.dates.length} days`, chapter: 'good' });
@@ -517,13 +518,12 @@ const summaryTiles = computed(() => {
 
 // --- Formatting ---
 const pct = (x: number) => Math.round(x * 100);
-const levelColor = (value: number) => (moodMetric.value ? MOOD_COLORS[moodLevel(value, moodMetric.value)].color : 'var(--mood)');
-const levelInk = (value: number) => (moodMetric.value ? MOOD_COLORS[moodLevel(value, moodMetric.value)].ink : 'var(--mood-ink)');
+const levelColor = (value: number) => (mainMetric.value ? MOOD_COLORS[moodLevel(value, mainMetric.value)].color : 'var(--mood)');
+const levelInk = (value: number) => (mainMetric.value ? MOOD_COLORS[moodLevel(value, mainMetric.value)].ink : 'var(--mood-ink)');
 
-/** Bar size relative to the scale, never fully flat so low values still show. */
+/** Bar size by how good the value is on its scale, never fully flat so the worst values still show. */
 function barHeight(value: number) {
-  const { min = 1, max = 5 } = moodMetric.value ?? {};
-  return 12 + ((value - min) / Math.max(max - min, 1)) * 88;
+  return 12 + (mainMetric.value ? goodness(value, mainMetric.value) : 0.5) * 88;
 }
 
 const formatDay = (date: string) =>

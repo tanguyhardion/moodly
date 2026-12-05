@@ -11,7 +11,7 @@
             <span class="font-semibold text-ink">{{ c.currentFmt }}</span> now · {{ c.prevFmt }} before
           </p>
         </div>
-        <span class="flex shrink-0 items-center gap-0.5 text-sm font-bold tabular-nums" :class="toneClass(c.delta)">
+        <span class="flex shrink-0 items-center gap-0.5 text-sm font-bold tabular-nums" :class="toneClass(c.tone)">
           <Icon :name="toneIcon(c.delta)" size="14" />
           <template v-if="c.delta !== 0">{{ c.delta > 0 ? '+' : '−' }}{{ c.deltaFmt }}</template>
         </span>

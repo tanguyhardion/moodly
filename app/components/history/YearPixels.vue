@@ -34,12 +34,12 @@
       </template>
     </div>
 
-    <div v-if="moodMetric" class="flex items-center justify-center gap-1.5 text-[12px] text-muted">
+    <div v-if="mainMetric" class="flex items-center justify-center gap-1.5 text-[12px] text-muted">
       <span>Low</span>
       <span v-for="level in [1, 2, 3, 4, 5] as const" :key="level" class="size-3 rounded-[3px]" :style="{ background: MOOD_COLORS[level].color }" />
       <span>High</span>
       <span class="ml-2 size-3 rounded-[3px] bg-faint/40" />
-      <span>No {{ moodMetric.label.toLowerCase() }}</span>
+      <span>No {{ mainMetric.label.toLowerCase() }}</span>
     </div>
   </div>
 </template>
@@ -49,7 +49,7 @@ import { MOOD_COLORS, moodLevel } from '~/utils/moodColors';
 import { getCurrentDateString } from '~/utils/helpers';
 
 const { entries } = useMoodly();
-const { moodMetric } = useMoodTheme();
+const { mainMetric } = useMoodTheme();
 
 const today = getCurrentDateString();
 const maxYear = new Date().getFullYear();
@@ -73,7 +73,7 @@ const months = computed(() =>
 
       const date = `${year.value}-${String(m + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
       const entry = entriesByDate.value.get(date);
-      const metric = moodMetric.value;
+      const metric = mainMetric.value;
       const value = metric && entry ? entry.data[metric.id] : null;
       const hasMood = metric && typeof value === 'number';
       const color = hasMood ? MOOD_COLORS[moodLevel(value, metric)].color : entry ? 'color-mix(in oklab, var(--faint) 40%, transparent)' : null;

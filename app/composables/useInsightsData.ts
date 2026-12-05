@@ -15,6 +15,7 @@ import {
   computeWeatherMoodCorrelation,
 } from '~/utils/insights';
 import { filterEntriesByPeriod, filterPreviousPeriod } from '~/utils/statsMath';
+import { isNumericMetric } from '~/shared/scale';
 
 export type {
   TrendItem,
@@ -49,7 +50,7 @@ export function useInsightsData() {
 }
 
 function createInsightsData() {
-  const { entries, isLoading, isConfigLoading, metricConfigs } = useMoodly();
+  const { entries, isLoading, isConfigLoading, metricConfigs, mainMetric } = useMoodly();
 
   // ── Period & filtered entries ──────────────────────────────────────────────
 
@@ -65,9 +66,7 @@ function createInsightsData() {
 
   // ── Metric groups ──────────────────────────────────────────────────────────
 
-  const numericMetrics = computed(() =>
-    metricConfigs.value.filter(m => m.type === 'slider' || m.type === 'number' || m.type === 'calculated')
-  );
+  const numericMetrics = computed(() => metricConfigs.value.filter(isNumericMetric));
 
   const checkboxMetrics = computed(() =>
     metricConfigs.value.filter(m => m.type === 'checkbox')
@@ -79,12 +78,12 @@ function createInsightsData() {
 
   // ── Primary metric ─────────────────────────────────────────────────────────
 
+  // Analyses the main metric unless the user picks another; reset if the picked one is removed
   watch(
-    numericMetrics,
-    (metrics) => {
-      if (!primaryMetricId.value && metrics.length) {
-        primaryMetricId.value = metrics[0]!.id;
-      }
+    [numericMetrics, mainMetric],
+    ([metrics, main]) => {
+      if (metrics.some(m => m.id === primaryMetricId.value)) return;
+      primaryMetricId.value = main?.id ?? metrics[0]?.id ?? '';
     },
     { immediate: true }
   );
@@ -96,7 +95,7 @@ function createInsightsData() {
   // ── Insights ───────────────────────────────────────────────────────────────
 
   const dayOfWeekChartData = computed(() => computeDayOfWeekChartData(filteredEntries.value, primaryMetric.value));
-  const dayOfWeekInfo = computed(() => computeDayOfWeekInfo(dayOfWeekChartData.value));
+  const dayOfWeekInfo = computed(() => computeDayOfWeekInfo(dayOfWeekChartData.value, primaryMetric.value));
 
   const trendData = computed(() => computeTrends(numericMetrics.value, filteredEntries.value));
   const correlationPairs = computed(() => computeCorrelations(numericMetrics.value, filteredEntries.value));

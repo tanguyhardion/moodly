@@ -40,7 +40,7 @@ export interface MetricTypeOption {
 }
 
 export const METRIC_TYPE_OPTIONS: MetricTypeOption[] = [
-  { type: 'slider', label: 'Slider', description: 'Rate on a scale (e.g. 1-5, 1-10)', icon: 'solar:slider-horizontal-bold' },
+  { type: 'slider', label: 'Scale', description: 'Rate on a scale (e.g. 1-5, 1-10), with buttons or a slider', icon: 'solar:slider-horizontal-bold' },
   { type: 'checkbox', label: 'Checkbox', description: 'Yes/No habit tracking', icon: 'solar:check-square-bold' },
   { type: 'number', label: 'Number', description: 'Quantitative value (e.g. glasses of water)', icon: 'solar:hashtag-bold' },
   { type: 'time', label: 'Time', description: 'Track a specific time (e.g. bedtime)', icon: 'solar:clock-circle-bold' },

@@ -1,4 +1,5 @@
 import type { MetricConfig, NumberMetricConfig, SliderMetricConfig } from '~/types';
+import { improvement } from '~/shared/scale';
 
 export function fmtNum(v: number, metric: MetricConfig | null): string {
   if (!metric) return String(Math.round(v * 10) / 10);
@@ -18,9 +19,19 @@ export function hexToRgba(color: string, alpha: number): string {
   return `rgba(${r}, ${g}, ${b}, ${alpha})`;
 }
 
-/** Text color for a signed change: green up, red down, muted when flat. */
-export function toneClass(delta: number): string {
-  return delta > 0 ? 'text-success' : delta < 0 ? 'text-danger' : 'text-muted';
+/**
+ * Text color for a signed change: green when it's an improvement, red when it's worse,
+ * muted when flat. Pass the metric so "lower is better" metrics read the right way round;
+ * without one, `delta` is taken as already direction-adjusted (a `tone`).
+ */
+export function toneClass(delta: number, metric?: MetricConfig | null): string {
+  const effect = improvement(delta, metric);
+  return effect > 0 ? 'text-success' : effect < 0 ? 'text-danger' : 'text-muted';
+}
+
+/** -1, 0 or 1: whether a change is worse, flat or better for this metric. */
+export function toneOf(delta: number, metric?: MetricConfig | null): -1 | 0 | 1 {
+  return Math.sign(improvement(delta, metric)) as -1 | 0 | 1;
 }
 
 /** Arrow icon for a signed change. */

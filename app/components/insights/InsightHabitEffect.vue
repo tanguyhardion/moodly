@@ -12,7 +12,7 @@
           </div>
           <span
             class="shrink-0 rounded-full px-3 py-1 text-sm font-bold tabular-nums"
-            :class="effect.strongestEffect > 0 ? 'bg-success/15 text-success' : 'bg-danger/15 text-danger'"
+            :class="improvement(effect.strongestEffect, primaryMetric) > 0 ? 'bg-success/15 text-success' : 'bg-danger/15 text-danger'"
           >
             {{ effect.strongestEffect > 0 ? '+' : '−' }}{{ fmtNum(Math.abs(effect.strongestEffect), null) }}
           </span>
@@ -27,7 +27,7 @@
           >
             <p class="eyebrow">Day {{ day }}</p>
             <p class="font-display text-lg font-bold tabular-nums">{{ getDayValue(effect, day) }}</p>
-            <p class="flex items-center justify-center gap-0.5 text-xs font-semibold tabular-nums" :class="toneClass(getDayDelta(effect, day))">
+            <p class="flex items-center justify-center gap-0.5 text-xs font-semibold tabular-nums" :class="toneClass(getDayDelta(effect, day), primaryMetric)">
               <Icon :name="toneIcon(getDayDelta(effect, day))" size="12" />
               {{ fmtNum(Math.abs(getDayDelta(effect, day)), null) }}
             </p>
@@ -41,8 +41,11 @@
 </template>
 <script setup lang="ts">
 import type { HabitEffectItem } from '~/composables/useInsightsData';
+import { improvement } from '~/shared/scale';
+import { SIGNIFICANT, thresholdFor } from '~/utils/insights';
 
-const { habitEffects } = useInsightsData();
+// Habit effects are always measured on the metric being analysed
+const { habitEffects, primaryMetric } = useInsightsData();
 
 const getDayValue = (effect: HabitEffectItem, day: number): string => {
   if (day === 1) return effect.day1Avg > 0 ? fmtNum(effect.day1Avg, null) : '—';
@@ -59,6 +62,7 @@ const getDayDelta = (effect: HabitEffectItem, day: number): number => {
 const getEffectSummary = (effect: HabitEffectItem): string => {
   const direction = effect.strongestEffect > 0 ? 'higher' : 'lower';
   const magnitude = Math.abs(effect.strongestEffect);
-  return `${effect.metricLabel} is ${magnitude > 1.5 ? 'significantly' : 'moderately'} ${direction} on day ${effect.strongestDay} after this habit.`;
+  const strength = magnitude > thresholdFor(primaryMetric.value, SIGNIFICANT) ? 'significantly' : 'moderately';
+  return `${effect.metricLabel} is ${strength} ${direction} on day ${effect.strongestDay} after this habit.`;
 };
 </script>

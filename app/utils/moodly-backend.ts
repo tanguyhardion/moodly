@@ -4,6 +4,12 @@ import type { DailyEntry, MetricConfig, AppSettings, ApiResponse, WeatherData, E
 
 const LEGACY_DEFAULT_COLOR = "#1e40af";
 
+interface MetricConfigResponse {
+  metrics: MetricConfig[];
+  mainMetricId: string | null;
+  updatedAt: string | null;
+}
+
 const SESSION_TOKEN_KEY = "moodly-session-token";
 const PASSKEY_CHALLENGE_KEY = "moodly-passkey-challenge";
 
@@ -160,8 +166,8 @@ export const moodlyBackendService = {
     apiDelete<{ id: string }>("/api/entries", { id }),
 
   // --- Metric Configuration ---
-  getMetricConfig: async (): Promise<{ metrics: MetricConfig[]; updatedAt: string | null }> => {
-    const res = await apiGet<{ metrics: MetricConfig[]; updatedAt: string | null }>("/api/metric-config");
+  getMetricConfig: async (): Promise<MetricConfigResponse> => {
+    const res = await apiGet<MetricConfigResponse>("/api/metric-config");
     // Drop the legacy default blue so these metrics follow the dynamic mood color
     res.metrics = res.metrics.map((m) =>
       m.color?.toLowerCase() === LEGACY_DEFAULT_COLOR ? { ...m, color: undefined } : m,
@@ -169,8 +175,8 @@ export const moodlyBackendService = {
     return res;
   },
 
-  saveMetricConfig: (metrics: MetricConfig[]): Promise<{ success: boolean }> =>
-    apiPost<{ success: boolean }>("/api/metric-config", { metrics }),
+  saveMetricConfig: (metrics: MetricConfig[], mainMetricId: string | null): Promise<{ success: boolean }> =>
+    apiPost<{ success: boolean }>("/api/metric-config", { metrics, mainMetricId }),
 
   // --- Settings ---
   getSettings: (): Promise<AppSettings> =>

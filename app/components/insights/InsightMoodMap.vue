@@ -1,7 +1,7 @@
 <template>
   <!-- isolate keeps Leaflet's z-indexes (400+) under the sticky header and nav -->
   <div class="card isolate overflow-hidden p-0">
-    <div ref="mapEl" class="h-64 w-full" role="img" :aria-label="`Map of your places, colored by average ${moodMetric?.label ?? 'mood'}`" />
+    <div ref="mapEl" class="h-64 w-full" role="img" :aria-label="`Map of your places, colored by average ${mainMetric?.label ?? 'mood'}`" />
   </div>
 </template>
 
@@ -13,7 +13,7 @@ import { MOOD_COLORS, moodLevel } from '~/utils/moodColors';
 
 const { filteredEntries } = useInsightsData();
 const { metricConfigs } = useMoodly();
-const { moodMetric } = useMoodTheme();
+const { mainMetric } = useMoodTheme();
 
 const mapEl = ref<HTMLElement | null>(null);
 let map: LeafletMap | null = null;
@@ -30,7 +30,7 @@ interface Place {
 
 /** Entries in the selected period grouped by place (by coordinates, ~100 m), with the mood values there. */
 const places = computed(() => {
-  const metric = moodMetric.value;
+  const metric = mainMetric.value;
   const byKey = new Map<string, Place>();
   for (const entry of filteredEntries.value) {
     for (const m of metricConfigs.value) {
@@ -59,7 +59,7 @@ function escape(text: string) {
 function render() {
   if (!L || !map || !markers) return;
   markers.clearLayers();
-  const metric = moodMetric.value;
+  const metric = mainMetric.value;
 
   for (const place of places.value) {
     const avg = place.values.length ? place.values.reduce((a, b) => a + b, 0) / place.values.length : null;

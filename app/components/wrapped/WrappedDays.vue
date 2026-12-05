@@ -64,7 +64,7 @@ const MONTH_INITIALS = ['J', 'F', 'M', 'A', 'M', 'J', 'J', 'A', 'S', 'O', 'N', '
 const MAX_RANGE_DAYS = 70;
 
 const { entries } = useMoodly();
-const { moodMetric } = useMoodTheme();
+const { mainMetric } = useMoodTheme();
 
 const entriesByDate = computed(() => new Map(entries.value.map(e => [e.date, e])));
 const highlighted = computed(() => new Set(props.dates));
@@ -92,7 +92,7 @@ const caption = computed(() => {
 
 function cellInfo(date: string) {
   const entry = entriesByDate.value.get(date);
-  const metric = moodMetric.value;
+  const metric = mainMetric.value;
   const value = metric && entry ? entry.data[metric.id] : null;
   const on = highlighted.value.has(date);
   const label = fmt(date, { weekday: 'short', month: 'short', day: 'numeric' });

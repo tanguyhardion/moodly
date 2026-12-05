@@ -29,22 +29,33 @@ interface MetricConfigBase {
   group?: string;
 }
 
+/** Options shared by metrics that hold a number (scales, numbers, calculated values). */
+interface NumericMetricOptions {
+  /** True when a low value is the good outcome (e.g. pain, cigarettes). Unset: higher is better. */
+  lowerIsBetter?: boolean;
+}
+
 // --- Discriminated Union: Metric Configurations ---
 
-export interface SliderMetricConfig extends MetricConfigBase {
+export interface SliderMetricConfig extends MetricConfigBase, NumericMetricOptions {
   type: 'slider';
   min: number;
   max: number;
   step: number;
   /** Labels for min and max ends, e.g. ["Terrible", "Amazing"] */
   labels?: [string, string];
+  /** How the value is picked: one button per value, or a draggable slider. Unset: chosen from the number of values. */
+  input?: ScaleInput;
 }
+
+/** How a scale metric is entered. */
+export type ScaleInput = 'buttons' | 'slider';
 
 export interface CheckboxMetricConfig extends MetricConfigBase {
   type: 'checkbox';
 }
 
-export interface NumberMetricConfig extends MetricConfigBase {
+export interface NumberMetricConfig extends MetricConfigBase, NumericMetricOptions {
   type: 'number';
   min?: number;
   max?: number;
@@ -89,7 +100,7 @@ export interface TimeDiffFormula {
 /** Discriminated union of all formula types — extensible for future operations */
 export type CalculatedFormula = TimeDiffFormula;
 
-export interface CalculatedMetricConfig extends MetricConfigBase {
+export interface CalculatedMetricConfig extends MetricConfigBase, NumericMetricOptions {
   type: 'calculated';
   formula: CalculatedFormula;
 }
@@ -156,6 +167,8 @@ export interface DailyEntry {
 export interface UserMetricConfiguration {
   id?: number;
   metrics: MetricConfig[];
+  /** The scale metric the app revolves around (tint, Wrapped, reminders). Unset: the first scale metric. */
+  mainMetricId?: string | null;
   updatedAt?: string;
 }
 

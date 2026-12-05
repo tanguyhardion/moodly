@@ -292,6 +292,13 @@
   border: 5px solid var(--accent, var(--mood));
   box-shadow: var(--shadow-card);
 }
+/* No value yet: the thumb rests on the minimum, faded so it doesn't read as a choice */
+.range.is-empty::-webkit-slider-thumb {
+  border-color: var(--line);
+}
+.range.is-empty::-moz-range-thumb {
+  border-color: var(--line);
+}
 
 /* ============================================
    Date picker (@vuepic/vue-datepicker) themed from the tokens.

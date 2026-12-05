@@ -16,7 +16,7 @@
             <div class="h-full rounded-full" :style="{ width: Math.abs(m.r) * 100 + '%', background: m.color || 'var(--mood)' }" />
           </div>
         </div>
-        <span class="text-right text-sm font-bold tabular-nums" :class="toneClass(m.r)">
+        <span class="text-right text-sm font-bold tabular-nums" :class="toneClass(m.tone)">
           {{ m.r > 0 ? '+' : '' }}{{ (m.r * 100).toFixed(0) }}%
         </span>
       </div>

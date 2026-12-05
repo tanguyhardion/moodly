@@ -6,9 +6,9 @@
       </span>
     </MetricHeader>
 
-    <!-- Short scales: one tap target per value -->
+    <!-- One tap target per value -->
     <div
-      v-if="steps.length <= 10"
+      v-if="scaleInput(config) === 'buttons'"
       class="grid gap-2"
       :style="{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }"
       role="radiogroup"
@@ -30,7 +30,7 @@
       </button>
     </div>
 
-    <!-- Long scales: a range input -->
+    <!-- A draggable range input -->
     <input
       v-else
       type="range"
@@ -40,8 +40,10 @@
       :value="currentValue ?? config.min"
       :aria-label="config.label"
       class="range"
-      :style="{ '--p': `${progress}%`, '--accent': accent }"
+      :class="{ 'is-empty': currentValue === null }"
+      :style="{ '--p': `${progress}%`, '--accent': rangeAccent }"
       @input="handleInput"
+      @pointerup="commitIfEmpty"
     />
 
     <div class="flex justify-between text-xs font-medium text-muted">
@@ -54,6 +56,7 @@
 <script setup lang="ts">
 import type { SliderMetricConfig, MetricValue } from '~/types';
 import { MOOD_COLORS, moodLevel } from '~/utils/moodColors';
+import { scaleInput, scaleSteps } from '~/shared/scale';
 
 const props = defineProps<{
   config: SliderMetricConfig;
@@ -64,22 +67,14 @@ const emit = defineEmits<{
   'update:modelValue': [value: number];
 }>();
 
-const { moodMetric } = useMoodTheme();
+const { mainMetric } = useMoodTheme();
 
 const currentValue = computed(() => {
   const v = props.modelValue;
   return typeof v === 'number' ? v : null;
 });
 
-const steps = computed(() => {
-  const { min, max } = props.config;
-  const step = props.config.step || 1;
-  const values: number[] = [];
-  for (let v = min; v <= max + 1e-9 && values.length <= 11; v += step) {
-    values.push(Math.round(v * 1000) / 1000);
-  }
-  return values;
-});
+const steps = computed(() => scaleSteps(props.config));
 
 const progress = computed(() => {
   const range = props.config.max - props.config.min;
@@ -87,13 +82,20 @@ const progress = computed(() => {
   return ((currentValue.value - props.config.min) / range) * 100;
 });
 
-const isMoodMetric = computed(() => moodMetric.value?.id === props.config.id);
+const isMainMetric = computed(() => mainMetric.value?.id === props.config.id);
 const accent = computed(() => props.config.color || 'var(--mood)');
 
-/** Mood metric: each value wears its mood color. Others: the metric's accent when selected. */
+/** The main metric's slider follows its level color, like its buttons do. */
+const rangeAccent = computed(() =>
+  isMainMetric.value && currentValue.value !== null
+    ? MOOD_COLORS[moodLevel(currentValue.value, props.config)].color
+    : accent.value,
+);
+
+/** Main metric: each value wears its level color. Others: the metric's accent when selected. */
 function stepStyle(v: number) {
   const selected = v === currentValue.value;
-  if (isMoodMetric.value) {
+  if (isMainMetric.value) {
     const { color, ink } = MOOD_COLORS[moodLevel(v, props.config)];
     // Unselected values stay faintly tinted; the selected one is solid with an offset ring so it reads at a glance
     return selected
@@ -108,5 +110,10 @@ function stepStyle(v: number) {
 function handleInput(e: Event) {
   const val = Number((e.target as HTMLInputElement).value);
   emit('update:modelValue', val);
+}
+
+/** An empty slider rests on its minimum, so a tap there fires no input event: record it here. */
+function commitIfEmpty(e: PointerEvent) {
+  if (currentValue.value === null) handleInput(e);
 }
 </script>

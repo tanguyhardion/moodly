@@ -36,7 +36,7 @@
             class="rounded-full px-3 py-1 font-display text-sm font-bold tabular-nums"
             :style="{ background: entryMood(entry)!.color, color: entryMood(entry)!.ink }"
           >
-            {{ moodMetric?.label }} {{ entryMood(entry)!.value }}
+            {{ mainMetric?.label }} {{ entryMood(entry)!.value }}
           </span>
           <button
             v-if="pendingDeleteId !== entry.id"
@@ -60,7 +60,7 @@
               <div class="flex flex-wrap gap-1.5">
                 <template v-for="config in groupMetrics" :key="config.id">
                   <span
-                    v-if="config.id !== moodMetric?.id && isValidMetricValue(entry.data[config.id] ?? null, config)"
+                    v-if="config.id !== mainMetric?.id && isValidMetricValue(entry.data[config.id] ?? null, config)"
                     class="inline-flex max-w-full items-center gap-1.5 rounded-full bg-surface-2 px-3 py-1 text-sm"
                   >
                     <Icon v-if="config.icon" :name="config.icon" size="14" class="shrink-0" :style="{ color: config.color || 'var(--mood-strong)' }" />
@@ -95,7 +95,7 @@ import type { MetricConfig, MetricValue, LocationValue, DailyEntry } from '~/typ
 import { MOOD_COLORS, moodLevel } from '~/utils/moodColors';
 
 const { entries, isLoading, deleteEntry, groupedMetrics } = useMoodly();
-const { moodMetric } = useMoodTheme();
+const { mainMetric } = useMoodTheme();
 
 const pendingDeleteId = ref<string | null>(null);
 
@@ -108,7 +108,7 @@ const view = computed<'list' | 'year'>({
 
 /** The entry's mood value with its mood color, or null when it has none. */
 function entryMood(entry: DailyEntry) {
-  const metric = moodMetric.value;
+  const metric = mainMetric.value;
   const value = metric ? entry.data[metric.id] : null;
   if (!metric || typeof value !== 'number') return null;
   return { value, ...MOOD_COLORS[moodLevel(value, metric)] };

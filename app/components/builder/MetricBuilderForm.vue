@@ -102,6 +102,32 @@
               </div>
             </div>
 
+            <div v-if="formData.type === 'slider'">
+              <span class="field-label">Pick with</span>
+              <div v-slide-pill class="segmented">
+                <button
+                  v-for="option in SCALE_INPUT_OPTIONS"
+                  :key="option.value"
+                  type="button"
+                  :class="{ 'is-active': effectiveScaleInput === option.value }"
+                  @click="formData.input = option.value"
+                >
+                  {{ option.label }}
+                </button>
+              </div>
+              <p class="mt-1.5 text-xs text-muted">
+                {{ scaleValueCount }} values: {{ suggestedScaleInput === 'buttons' ? 'buttons' : 'a slider' }} suggested.
+                <button v-if="formData.input && formData.input !== suggestedScaleInput" type="button" class="font-semibold text-ink underline" @click="formData.input = null">
+                  Use suggestion
+                </button>
+              </p>
+            </div>
+
+            <ToggleSwitch v-if="isNumericType" v-model="formData.lowerIsBetter">
+              Lower is better
+              <template #description>For things like pain or screen time, where a low value is a good day. Colors and insights follow it.</template>
+            </ToggleSwitch>
+
             <div v-if="formData.type === 'number'" class="grid grid-cols-2 gap-3">
               <div>
                 <label for="metric-unit" class="field-label">Unit</label>
@@ -189,8 +215,9 @@
 </template>
 
 <script setup lang="ts">
-import type { MetricConfig, MetricType, CalculatedMetricConfig } from '~/types';
+import type { MetricConfig, MetricType, CalculatedMetricConfig, ScaleInput } from '~/types';
 import { METRIC_TYPE_OPTIONS } from '~/types';
+import { scaleSteps, suggestScaleInput } from '~/shared/scale';
 import { generateId } from '~/utils/helpers';
 
 const props = defineProps<{
@@ -210,6 +237,13 @@ const isEditing = computed(() => props.editingMetric != null);
 const timeMetrics = computed(() =>
   props.existingMetrics.filter(m => m.type === 'time')
 );
+
+const SCALE_INPUT_OPTIONS: { value: ScaleInput; label: string }[] = [
+  { value: 'buttons', label: 'Buttons' },
+  { value: 'slider', label: 'Slider' },
+];
+
+const NUMERIC_TYPES: MetricType[] = ['slider', 'number', 'calculated'];
 
 const PRESET_ICONS = [
   // Mood & Emotions
@@ -256,6 +290,9 @@ interface FormState {
   step: number;
   labelMin: string;
   labelMax: string;
+  /** Scale input the user picked; null follows the suggestion for the scale's size. */
+  input: ScaleInput | null;
+  lowerIsBetter: boolean;
   unit: string;
   placeholder: string;
   maxLength: number | undefined;
@@ -276,10 +313,12 @@ const defaultForm = (): FormState => ({
   color: '#f2a93b',
   group: '',
   min: 1,
-  max: 5,
+  max: 10,
   step: 1,
   labelMin: '',
   labelMax: '',
+  input: null,
+  lowerIsBetter: false,
   unit: '',
   placeholder: '',
   maxLength: undefined,
@@ -293,6 +332,13 @@ const defaultForm = (): FormState => ({
 
 const formData = ref<FormState>(defaultForm());
 
+const isNumericType = computed(() => NUMERIC_TYPES.includes(formData.value.type));
+
+const scaleShape = computed(() => ({ min: formData.value.min, max: formData.value.max, step: formData.value.step }));
+const scaleValueCount = computed(() => scaleSteps(scaleShape.value).length);
+const suggestedScaleInput = computed(() => suggestScaleInput(scaleShape.value));
+const effectiveScaleInput = computed(() => formData.value.input ?? suggestedScaleInput.value);
+
 watch(
   () => [props.modelValue, props.editingMetric] as const,
   ([open, metric]) => {
@@ -305,10 +351,12 @@ watch(
         color: metric.color ?? '#f2a93b',
         group: metric.group ?? '',
         min: (metric as any).min ?? 1,
-        max: (metric as any).max ?? 5,
+        max: (metric as any).max ?? 10,
         step: (metric as any).step ?? 1,
         labelMin: (metric as any).labels?.[0] ?? '',
         labelMax: (metric as any).labels?.[1] ?? '',
+        input: (metric as any).input ?? null,
+        lowerIsBetter: (metric as any).lowerIsBetter ?? false,
         unit: (metric as any).unit ?? '',
         placeholder: (metric as any).placeholder ?? '',
         maxLength: (metric as any).maxLength ?? undefined,
@@ -346,6 +394,8 @@ function confirmForm() {
     color: f.color || undefined,
     group: f.group || undefined,
   };
+  // Stored only when set, so configs stay minimal and defaults can evolve
+  const numericOptions = { lowerIsBetter: f.lowerIsBetter || undefined };
 
   const id = props.editingMetric?.id ?? generateId();
   const order = props.editingMetric?.order ?? props.totalMetrics;
@@ -363,6 +413,8 @@ function confirmForm() {
         max: f.max,
         step: f.step,
         labels: (f.labelMin || f.labelMax) ? [f.labelMin, f.labelMax] : undefined,
+        input: f.input ?? undefined,
+        ...numericOptions,
       } as MetricConfig;
       break;
     case 'checkbox':
@@ -379,6 +431,7 @@ function confirmForm() {
         step: f.step,
         unit: f.unit || undefined,
         placeholder: f.placeholder || undefined,
+        ...numericOptions,
       } as MetricConfig;
       break;
     case 'time':
@@ -417,6 +470,7 @@ function confirmForm() {
           toMetricId: f.calcToMetricId,
           unit: f.calcUnit,
         },
+        ...numericOptions,
       } as MetricConfig;
       break;
   }

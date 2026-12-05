@@ -1,18 +1,16 @@
-import { MOOD_COLORS, findMoodMetric, moodLevel, type MoodLevel } from '~/utils/moodColors';
+import { MOOD_COLORS, moodLevel, type MoodLevel } from '~/utils/moodColors';
 
 const DEFAULT_LEVEL: MoodLevel = 4;
 
-// Set by the Today screen while an entry is being edited, so the tint follows the slider live.
+// Set by the Today screen while an entry is being edited, so the tint follows the main metric live.
 const liveMoodValue = ref<number | null>(null);
 
 export function useMoodTheme() {
-  const { entries, metricConfigs } = useMoodly();
+  const { entries, mainMetric } = useMoodly();
 
-  const moodMetric = computed(() => findMoodMetric(metricConfigs.value));
-
-  /** Mood level of the entry being edited, else of the most recent entry with a mood. */
+  /** Level of the main metric in the entry being edited, else in the most recent entry that has it. */
   const currentLevel = computed<MoodLevel>(() => {
-    const metric = moodMetric.value;
+    const metric = mainMetric.value;
     if (!metric) return DEFAULT_LEVEL;
     if (liveMoodValue.value != null) return moodLevel(liveMoodValue.value, metric);
 
@@ -39,5 +37,5 @@ export function useMoodTheme() {
     });
   };
 
-  return { moodMetric, currentLevel, moodColor, setLiveMoodValue, applyMoodTheme };
+  return { mainMetric, currentLevel, moodColor, setLiveMoodValue, applyMoodTheme };
 }

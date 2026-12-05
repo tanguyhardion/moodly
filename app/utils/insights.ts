@@ -2,9 +2,42 @@ import type { DailyEntry, MetricConfig, SliderMetricConfig, LocationValue } from
 import { fmtNum } from '~/utils/insightUtils';
 import { getCurrentDateString, parseLocalDateString } from '~/utils/helpers';
 import { fmtShortDate, getNumericVals, linearSlope, pearson } from '~/utils/statsMath';
+import { toneOf } from '~/utils/insightUtils';
+import { WEEKDAYS } from '~/utils/wrapped';
+import { direction, goodness, improvement, metricRange, rangeShare } from '~/shared/scale';
 
 // Pure insight calculations for the insights page. `useInsightsData` wires these to reactive state.
 // `filtered` is always the current period's entries sorted by date ascending.
+//
+// Nothing here assumes a scale or a direction: "better" always goes through the metric's
+// `lowerIsBetter`, and thresholds are shares of the metric's range (see `rangeShare`), with
+// a fallback in the metric's own units for numbers that have no bounded range. The shares
+// were derived from the thresholds tuned for 1–5 scales (e.g. 0.3 points = 0.075 of a 4-point range).
+
+/** Smallest change per day for a forecast to count as moving. */
+const DAILY_DRIFT = { share: 0.025, fallback: 0.1 };
+/** Smallest difference worth calling out. */
+const NOTABLE = { share: 0.075, fallback: 0.3 };
+/** A difference large enough to point at (weather, best vs worst condition). */
+const CLEAR = { share: 0.125, fallback: 0.5 };
+/** A difference between places worth recommending a place. */
+const LARGE = { share: 0.25, fallback: 1 };
+/** A difference large enough to call significant. */
+export const SIGNIFICANT = { share: 0.375, fallback: 1.5 };
+/** Values at or beyond this share of the way to the scale's best end count as "high" days. */
+const HIGH_GOODNESS = 0.75;
+
+type Threshold = { share: number; fallback: number };
+/** A threshold in the metric's own units. */
+export const thresholdFor = (metric: MetricConfig | null | undefined, t: Threshold) => rangeShare(metric, t.share, t.fallback);
+
+/** True when `a` is a better value than `b` for this metric. */
+const isBetter = (a: number, b: number, metric: MetricConfig | null) => improvement(a - b, metric) > 0;
+
+/** The best of `items` by `value`, following the metric's direction. */
+function bestBy<T>(items: T[], value: (item: T) => number, metric: MetricConfig | null): T | undefined {
+  return items.reduce<T | undefined>((best, item) => (best === undefined || isBetter(value(item), value(best), metric) ? item : best), undefined);
+}
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -14,6 +47,8 @@ export interface TrendItem {
   icon: string;
   color: string;
   direction: 'up' | 'down' | 'flat';
+  /** Whether the trend is an improvement (1), a decline (-1) or flat (0), given the metric's direction. */
+  tone: -1 | 0 | 1;
   summary: string;
 }
 
@@ -22,6 +57,8 @@ export interface CorrelationPair {
   labelA: string;
   labelB: string;
   r: number;
+  /** 1 when the two tend to be good together, -1 when one is good while the other is bad. */
+  tone: -1 | 0 | 1;
 }
 
 export interface TriggerItem {
@@ -40,6 +77,8 @@ export interface ImpactMetric {
   icon: string;
   color: string;
   r: number;
+  /** 1 when this metric being good goes with the primary metric being good. */
+  tone: -1 | 0 | 1;
 }
 
 export interface AchievementItem {
@@ -77,7 +116,8 @@ export interface ComparisonDataItem {
   prevFmt: string;
   delta: number;
   deltaFmt: string;
-  deltaClass: string;
+  /** Whether the change is an improvement (1), worse (-1) or flat (0), given the metric's direction. */
+  tone: -1 | 0 | 1;
 }
 
 export interface LocationInsightItem {
@@ -134,6 +174,9 @@ export interface DayOfWeekInfo {
 
 export const DAY_NAMES = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
+/** "Thu" -> "Thursdays", for sentences. */
+const pluralDay = (day: string) => WEEKDAYS[DAY_NAMES.indexOf(day as (typeof DAY_NAMES)[number])] ?? day;
+
 /** Numeric value of the primary metric on an entry, or null. */
 function primaryValue(entry: DailyEntry, pm: MetricConfig | null): number | null {
   if (!pm) return null;
@@ -158,11 +201,11 @@ export function computeDayOfWeekChartData(filtered: DailyEntry[], pm: MetricConf
   }));
 }
 
-export function computeDayOfWeekInfo(chartData: { v: number }[]): DayOfWeekInfo {
+export function computeDayOfWeekInfo(chartData: { v: number }[], pm: MetricConfig | null): DayOfWeekInfo {
   const withData = chartData.map((d, i) => ({ v: d.v, day: DAY_NAMES[i]! })).filter(d => d.v > 0);
   if (withData.length < 3) return { hasData: false, bestDay: '', worstDay: '', bestVal: 0, worstVal: 0 };
-  const best = withData.reduce((a, b) => (a.v >= b.v ? a : b));
-  const worst = withData.reduce((a, b) => (a.v <= b.v ? a : b));
+  const best = bestBy(withData, d => d.v, pm)!;
+  const worst = bestBy(withData, d => -d.v, pm)!;
   return { hasData: true, bestDay: best.day, worstDay: worst.day, bestVal: best.v, worstVal: worst.v };
 }
 
@@ -183,6 +226,7 @@ export function computeTrends(numericMetrics: MetricConfig[], filtered: DailyEnt
       icon: m.icon ?? '',
       color: m.color ?? 'var(--primary)',
       direction,
+      tone: direction === 'flat' ? 0 : toneOf(slope, m),
       summary: direction === 'up' ? `+${slopeAbs}/day` : direction === 'down' ? `-${slopeAbs}/day` : 'stable',
     }];
   });
@@ -203,7 +247,8 @@ export function computeCorrelations(numericMetrics: MetricConfig[], filtered: Da
       if (paired.length < 5) continue;
       const r = pearson(paired.map(p => p.v), paired.map(p => dateMapB.get(p.date)!));
       if (Math.abs(r) >= 0.3) {
-        pairs.push({ key: `${mA.id}-${mB.id}`, labelA: mA.label, labelB: mB.label, r: Math.round(r * 100) / 100 });
+        const tone = toneOf(r * direction(mA) * direction(mB));
+        pairs.push({ key: `${mA.id}-${mB.id}`, labelA: mA.label, labelB: mB.label, r: Math.round(r * 100) / 100, tone });
       }
     }
   }
@@ -263,7 +308,8 @@ export function computeImpactMetrics(
       if (paired.length < 5) return [];
       const r = pearson(paired.map(p => p.v), paired.map(p => dateMap.get(p.date)!));
       if (Math.abs(r) < 0.15) return [];
-      return [{ metricId: m.id, label: m.label, icon: m.icon ?? '', color: m.color ?? 'var(--primary)', r: Math.round(r * 100) / 100 }];
+      const tone = toneOf(r * direction(m) * direction(pm));
+      return [{ metricId: m.id, label: m.label, icon: m.icon ?? '', color: m.color ?? 'var(--primary)', r: Math.round(r * 100) / 100, tone }];
     })
     .sort((a, b) => Math.abs(b.r) - Math.abs(a.r))
     .slice(0, 6);
@@ -279,8 +325,10 @@ export function computeAchievements(entries: DailyEntry[], pm: MetricConfig | nu
   if (!allVals.length) return list;
 
   const allNums = allVals.map(p => p.v);
-  const recordHigh = Math.max(...allNums);
-  const recordHighDate = allVals.find(p => p.v === recordHigh)?.date ?? '';
+  // "Best" follows the metric's direction: the highest value, or the lowest when lower is better
+  const record = bestBy(allVals, p => p.v, pm)!;
+  const recordHigh = record.v;
+  const recordHighDate = record.date;
 
   list.push({
     key: 'record-high',
@@ -292,14 +340,13 @@ export function computeAchievements(entries: DailyEntry[], pm: MetricConfig | nu
   });
 
   if (allVals.length >= 7) {
-    let bestWeekAvg = 0;
-    let bestWeekStart = '';
-    for (let i = 0; i <= allVals.length - 7; i++) {
+    const weeks = Array.from({ length: allVals.length - 6 }, (_, i) => {
       const window = allVals.slice(i, i + 7);
-      const avg = window.reduce((a, b) => a + b.v, 0) / 7;
-      if (avg > bestWeekAvg) { bestWeekAvg = avg; bestWeekStart = window[0]!.date; }
-    }
-    if (bestWeekAvg > 0) {
+      return { avg: window.reduce((a, b) => a + b.v, 0) / 7, start: window[0]!.date };
+    });
+    const bestWeek = bestBy(weeks, w => w.avg, pm);
+    if (bestWeek) {
+      const { avg: bestWeekAvg, start: bestWeekStart } = bestWeek;
       list.push({
         key: 'best-week',
         icon: 'solar:stars-bold',
@@ -318,14 +365,12 @@ export function computeAchievements(entries: DailyEntry[], pm: MetricConfig | nu
       if (!byMonth[month]) byMonth[month] = [];
       byMonth[month].push(p.v);
     }
-    let bestMonthAvg = 0;
-    let bestMonth = '';
-    for (const [month, vals] of Object.entries(byMonth)) {
-      if (vals.length < 5) continue;
-      const avg = vals.reduce((a, b) => a + b, 0) / vals.length;
-      if (avg > bestMonthAvg) { bestMonthAvg = avg; bestMonth = month; }
-    }
-    if (bestMonth) {
+    const months = Object.entries(byMonth)
+      .filter(([, vals]) => vals.length >= 5)
+      .map(([month, vals]) => ({ month, avg: vals.reduce((a, b) => a + b, 0) / vals.length }));
+    const best = bestBy(months, m => m.avg, pm);
+    if (best) {
+      const { month: bestMonth, avg: bestMonthAvg } = best;
       const [y, mo] = bestMonth.split('-');
       const monthName = new Date(parseInt(y!), parseInt(mo!) - 1, 1)
         .toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
@@ -343,12 +388,17 @@ export function computeAchievements(entries: DailyEntry[], pm: MetricConfig | nu
   if (allVals.length >= 5) {
     const avg = allNums.reduce((a, b) => a + b, 0) / allNums.length;
     const std = Math.sqrt(allNums.reduce((s, v) => s + (v - avg) ** 2, 0) / allNums.length);
-    const max = (pm as SliderMetricConfig).max;
-    const threshold = max != null ? max * 0.75 : avg + std * 0.5;
+    // A "high" day: near the best end of a bounded scale, else half a deviation better than average
+    const range = metricRange(pm);
+    const bounded = pm as SliderMetricConfig;
+    const threshold = range == null
+      ? avg + std * 0.5 * direction(pm)
+      : direction(pm) > 0 ? bounded.min + range * HIGH_GOODNESS : bounded.max - range * HIGH_GOODNESS;
+    const isHigh = (v: number) => !isBetter(threshold, v, pm);
     let streak = 0;
     let maxStreak = 0;
     for (const p of allVals) {
-      if (p.v >= threshold) { streak++; maxStreak = Math.max(maxStreak, streak); }
+      if (isHigh(p.v)) { streak++; maxStreak = Math.max(maxStreak, streak); }
       else streak = 0;
     }
     if (maxStreak >= 3) {
@@ -358,7 +408,7 @@ export function computeAchievements(entries: DailyEntry[], pm: MetricConfig | nu
         iconBg: 'rgba(245, 87, 108, 0.12)',
         iconColor: 'var(--fire)',
         title: `${maxStreak}-Day High Streak`,
-        description: `${maxStreak} consecutive days with ${pm.label} ≥ ${fmtNum(threshold, pm)}`,
+        description: `${maxStreak} consecutive days with ${pm.label} ${direction(pm) > 0 ? '≥' : '≤'} ${fmtNum(threshold, pm)}`,
       });
     }
   }
@@ -397,7 +447,7 @@ export function computePrediction(filtered: DailyEntry[], pm: MetricConfig | nul
     value: Math.round(predicted * 10) / 10,
     low,
     high,
-    direction: slope > 0.1 ? 'up' : slope < -0.1 ? 'down' : 'flat',
+    direction: Math.abs(slope) <= thresholdFor(pm, DAILY_DRIFT) ? 'flat' : slope > 0 ? 'up' : 'down',
     basedOn: recent.length,
   };
 }
@@ -427,7 +477,7 @@ export function computeComparison(
       prevFmt: fmtNum(Math.round(prevAvg * 10) / 10, m),
       delta,
       deltaFmt: fmtNum(Math.abs(delta), m),
-      deltaClass: delta > 0 ? 'positive' : delta < 0 ? 'negative' : 'neutral',
+      tone: toneOf(delta, m),
     }];
   });
 }
@@ -572,7 +622,7 @@ export function computeWeatherMoodCorrelation(
       condition,
       avgMood: moods.reduce((a, b) => a + b, 0) / moods.length,
     }))
-    .sort((a, b) => b.avgMood - a.avgMood);
+    .sort((a, b) => improvement(b.avgMood - a.avgMood, pm));
 
   const bestWeather = conditionAvgs.length > 0
     ? { condition: conditionAvgs[0]!.condition, avgMood: Math.round(conditionAvgs[0]!.avgMood * 10) / 10 }
@@ -583,14 +633,12 @@ export function computeWeatherMoodCorrelation(
 
   // Generate summary
   let summary: string | null = null;
+  const label = pm?.label.toLowerCase() ?? 'day';
   if (Math.abs(tempCorr) >= 0.3) {
-    if (tempCorr > 0) {
-      summary = `Your mood tends to be higher on warmer days (correlation: ${Math.round(tempCorr * 100)}%)`;
-    } else {
-      summary = `Your mood tends to be higher on cooler days (correlation: ${Math.round(Math.abs(tempCorr) * 100)}%)`;
-    }
-  } else if (bestWeather && worstWeather && bestWeather.avgMood - worstWeather.avgMood > 0.5) {
-    summary = `You feel best during "${bestWeather.condition}" weather`;
+    const warmerIsBetter = improvement(tempCorr, pm) > 0;
+    summary = `Your ${label} tends to be better on ${warmerIsBetter ? 'warmer' : 'cooler'} days (correlation: ${Math.round(Math.abs(tempCorr) * 100)}%)`;
+  } else if (bestWeather && worstWeather && Math.abs(bestWeather.avgMood - worstWeather.avgMood) > thresholdFor(pm, CLEAR)) {
+    summary = `Your ${label} is at its best during "${bestWeather.condition}" weather`;
   }
 
   return { hasData: true, tempCorrelation: tempCorr, bestWeather, worstWeather, summary };
@@ -659,7 +707,7 @@ export function computeHabitEffects(
       const strongestDayInfo = deltas.reduce((a, b) => Math.abs(b.delta) > Math.abs(a.delta) ? b : a);
 
       // Only include if there's a meaningful effect on at least one day
-      if (Math.abs(strongestDayInfo.delta) >= 0.3) {
+      if (Math.abs(strongestDayInfo.delta) >= thresholdFor(metric, NOTABLE)) {
         effects.push({
           habitId: habit.id,
           habitLabel: habit.label,
@@ -714,7 +762,10 @@ export function computeRecommendations(ctx: RecommendationContext): Recommendati
   const list: RecommendationItem[] = [];
   if (!pm) return list;
 
-  const positiveTrigger = triggers.find(t => t.delta > 0.3);
+  const notable = thresholdFor(pm, NOTABLE);
+  const higherOrLower = (delta: number) => (delta > 0 ? 'higher' : 'lower');
+
+  const positiveTrigger = triggers.find(t => improvement(t.delta, pm) > notable);
   if (positiveTrigger) {
     list.push({
       key: `trigger-${positiveTrigger.metricId}`,
@@ -722,11 +773,11 @@ export function computeRecommendations(ctx: RecommendationContext): Recommendati
       iconBg: 'rgba(16, 185, 129, 0.12)',
       iconColor: 'var(--success)',
       title: `Keep up "${positiveTrigger.label}"`,
-      description: `Your ${pm.label} averages ${fmtNum(positiveTrigger.delta, pm)} higher when you do it.`,
+      description: `Your ${pm.label} averages ${fmtNum(Math.abs(positiveTrigger.delta), pm)} ${higherOrLower(positiveTrigger.delta)} when you do it.`,
     });
   }
 
-  const topImpact = impactMetrics.find(m => m.r > 0.4);
+  const topImpact = impactMetrics.find(m => m.tone > 0 && Math.abs(m.r) > 0.4);
   if (topImpact) {
     list.push({
       key: `impact-${topImpact.metricId}`,
@@ -734,28 +785,28 @@ export function computeRecommendations(ctx: RecommendationContext): Recommendati
       iconBg: 'rgba(30, 64, 175, 0.12)',
       iconColor: 'var(--primary)',
       title: `Focus on "${topImpact.label}"`,
-      description: `It has a ${(topImpact.r * 100).toFixed(0)}% positive correlation with your ${pm.label}.`,
+      description: `When it's good, your ${pm.label} tends to be too (${(Math.abs(topImpact.r) * 100).toFixed(0)}% correlation).`,
     });
   }
 
   const primaryTrend = trends.find(t => t.metricId === pm.id);
-  if (primaryTrend?.direction === 'down') {
+  if (primaryTrend?.tone === -1) {
     list.push({
       key: 'declining',
       icon: 'solar:graph-down-bold',
       iconBg: 'rgba(239, 68, 68, 0.12)',
       iconColor: 'var(--error)',
       title: `${pm.label} is declining`,
-      description: `Your ${pm.label} has been trending down. Review what might have changed recently.`,
+      description: `Your ${pm.label} has been getting worse. Review what might have changed recently.`,
     });
-  } else if (primaryTrend?.direction === 'up') {
+  } else if (primaryTrend?.tone === 1) {
     list.push({
       key: 'improving',
       icon: 'solar:graph-new-up-bold',
       iconBg: 'rgba(16, 185, 129, 0.12)',
       iconColor: 'var(--success)',
       title: `${pm.label} is improving`,
-      description: `You're on an upward trend — keep doing what you're doing!`,
+      description: `It's been getting better — keep doing what you're doing!`,
     });
   }
 
@@ -765,13 +816,13 @@ export function computeRecommendations(ctx: RecommendationContext): Recommendati
       icon: 'solar:calendar-bold',
       iconBg: 'rgba(30, 64, 175, 0.12)',
       iconColor: 'var(--primary)',
-      title: `${dayOfWeekInfo.bestDay}s are your best days`,
-      description: `${pm.label} peaks on ${dayOfWeekInfo.bestDay}s and dips on ${dayOfWeekInfo.worstDay}s.`,
+      title: `${pluralDay(dayOfWeekInfo.bestDay)} are your best days`,
+      description: `${pm.label} is at its best on ${pluralDay(dayOfWeekInfo.bestDay)} and its worst on ${pluralDay(dayOfWeekInfo.worstDay)}.`,
     });
   }
 
   // ── NEW: Negative triggers ──
-  const negativeTrigger = triggers.find(t => t.delta < -0.3);
+  const negativeTrigger = triggers.find(t => improvement(t.delta, pm) < -notable);
   if (negativeTrigger) {
     list.push({
       key: `negative-trigger-${negativeTrigger.metricId}`,
@@ -779,7 +830,7 @@ export function computeRecommendations(ctx: RecommendationContext): Recommendati
       iconBg: 'rgba(239, 68, 68, 0.12)',
       iconColor: 'var(--error)',
       title: `Reduce "${negativeTrigger.label}" days`,
-      description: `Your ${pm.label} averages ${fmtNum(Math.abs(negativeTrigger.delta), pm)} lower when you check this habit.`,
+      description: `Your ${pm.label} averages ${fmtNum(Math.abs(negativeTrigger.delta), pm)} ${higherOrLower(negativeTrigger.delta)} when you check this habit.`,
     });
   }
 
@@ -850,7 +901,7 @@ export function computeRecommendations(ctx: RecommendationContext): Recommendati
   }
 
   // ── NEW: Declining non-primary metrics ──
-  const decliningMetric = trends.find(t => t.metricId !== pm.id && t.direction === 'down');
+  const decliningMetric = trends.find(t => t.metricId !== pm.id && t.tone === -1);
   if (decliningMetric && list.length < 20) {
     const metric = metrics.find(m => m.id === decliningMetric.metricId);
     if (metric) {
@@ -860,7 +911,7 @@ export function computeRecommendations(ctx: RecommendationContext): Recommendati
         iconBg: 'rgba(239, 68, 68, 0.12)',
         iconColor: 'var(--error)',
         title: `Address declining ${decliningMetric.label}`,
-        description: `This metric is trending down. Consider reviewing what might have changed.`,
+        description: `This metric has been getting worse. Consider reviewing what might have changed.`,
       });
     }
   }
@@ -894,7 +945,7 @@ export function computeRecommendations(ctx: RecommendationContext): Recommendati
     const best = locInsight.places[0]!;
     const other = locInsight.places[1]!;
 
-    if (best.avgMood != null && other.avgMood != null && best.avgMood > other.avgMood + 1.0) {
+    if (best.avgMood != null && other.avgMood != null && improvement(best.avgMood - other.avgMood, pm) > thresholdFor(pm, LARGE)) {
       list.push({
         key: `location-${locInsight.metricId}`,
         icon: 'solar:map-point-bold',
@@ -939,15 +990,16 @@ export function computeRecommendations(ctx: RecommendationContext): Recommendati
   }
 
   // ── NEW: Best vs worst day action ──
-  if (dayOfWeekInfo.hasData && dayOfWeekInfo.bestVal - dayOfWeekInfo.worstVal > 1.5) {
-    const diff = (dayOfWeekInfo.bestVal - dayOfWeekInfo.worstVal).toFixed(1);
+  const dayGap = dayOfWeekInfo.bestVal - dayOfWeekInfo.worstVal;
+  if (dayOfWeekInfo.hasData && Math.abs(dayGap) > thresholdFor(pm, SIGNIFICANT)) {
+    const diff = Math.abs(dayGap).toFixed(1);
     list.push({
       key: 'day-pattern-action',
       icon: 'solar:calendar-minimalistic-bold',
       iconBg: 'rgba(30, 64, 175, 0.12)',
       iconColor: 'var(--primary)',
       title: `Replicate ${dayOfWeekInfo.bestDay} patterns`,
-      description: `${pm.label} is ${diff} points higher on ${dayOfWeekInfo.bestDay}s vs ${dayOfWeekInfo.worstDay}s. What do you do differently?`,
+      description: `${pm.label} is ${diff} points ${higherOrLower(dayGap)} on ${pluralDay(dayOfWeekInfo.bestDay)} vs ${pluralDay(dayOfWeekInfo.worstDay)}. What do you do differently?`,
     });
   }
 
@@ -958,7 +1010,7 @@ export function computeRecommendations(ctx: RecommendationContext): Recommendati
     const vals = getNumericVals(m.id, filtered);
     if (vals.length < 5) return false;
     const avg = vals.reduce((s, p) => s + p.v, 0) / vals.length;
-    return avg < m.min + (m.max - m.min) * 0.5; // Below the midpoint of the scale
+    return goodness(avg, m) < 0.5; // On the worse half of the scale, whichever way it runs
   });
   if (lowMetric && list.length < 20) {
     const vals = getNumericVals(lowMetric.id, filtered);
