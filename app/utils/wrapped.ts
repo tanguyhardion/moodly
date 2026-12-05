@@ -1,55 +1,143 @@
-import type { DailyEntry, LocationValue, MetricConfig, SliderMetricConfig } from '~/types';
+import type { CalculatedMetricConfig, DailyEntry, LocationValue, MetricConfig, NumberMetricConfig, SliderMetricConfig } from '~/types';
 import { moodLevel, type MoodLevel } from '~/utils/moodColors';
 import { parseLocalDateString } from '~/utils/helpers';
+import { minsToTime, timeToMins } from '~/utils/statsMath';
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const WEEKDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+export const WEEKDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
 
 /** Minimum mood readings for a month or weekday to count as "best", so one great day doesn't win. */
 const MIN_SAMPLES = 3;
+/** A month needs about a week of readings to be called the best or toughest. */
+const MIN_MONTH_SAMPLES = 7;
+/** Minimum days on each side before a habit or place is said to lift your mood. */
+const MIN_BOOST_SAMPLES = 5;
+
+/** A run of consecutive days, with every date in it. */
+export interface Stretch {
+  start: string;
+  end: string;
+  dates: string[];
+}
+
+export interface DayValue {
+  date: string;
+  value: number;
+}
+
+export interface GroupStat {
+  /** Month index 0–11 or weekday 0 (Sunday)–6 */
+  key: number;
+  avg: number | null;
+  dates: string[];
+}
+
+export interface CountStat {
+  label: string;
+  icon?: string;
+  color?: string;
+  count: number;
+  dates: string[];
+  /** Average mood on these days */
+  avgMood: number | null;
+}
+
+export interface Boost {
+  label: string;
+  icon?: string;
+  kind: 'habit' | 'place';
+  /** Mood on these days minus mood on the other days */
+  delta: number;
+  withAvg: number;
+  dates: string[];
+}
+
+export interface NumberStat {
+  metric: MetricConfig;
+  avg: number;
+  min: DayValue;
+  max: DayValue;
+  dates: string[];
+}
+
+export interface TimeStat {
+  metric: MetricConfig;
+  avg: string;
+  earliest: { date: string; time: string };
+  latest: { date: string; time: string };
+  dates: string[];
+}
+
+export interface JournalStat {
+  label: string;
+  words: number;
+  dates: string[];
+  longest: { date: string; words: number };
+}
 
 export interface WrappedStats {
   year: number;
   daysLogged: number;
   /** Days of the year so far (all 365/366 for a past year) */
   daysInYear: number;
-  longestStreak: number;
+  loggedDates: string[];
+  firstDate: string | null;
+  longestStreak: Stretch | null;
   avgMood: number | null;
   /** Share of mood readings at each level, 1 (low) to 5 (high) */
   moodShare: Record<MoodLevel, number>;
-  /** Average mood per month, null when the month has no readings */
-  monthlyMood: (number | null)[];
-  bestMonth: string | null;
-  bestWeekday: string | null;
-  longestGoodStreak: number;
-  bestDay: { date: string; value: number } | null;
-  topPlaces: { name: string; count: number }[];
-  topHabits: { label: string; count: number }[];
+  /** Dates at each mood level */
+  moodDates: Record<MoodLevel, string[]>;
+  months: GroupStat[];
+  /** Monday first */
+  weekdays: GroupStat[];
+  bestMonth: GroupStat | null;
+  hardestMonth: GroupStat | null;
+  bestWeekday: GroupStat | null;
+  /** Lowest mood value that counts as a good day (level 4+) */
+  goodThreshold: number | null;
+  longestGoodStretch: Stretch | null;
+  /** Every day at the year's top mood value, newest first */
+  bestDays: DayValue[];
+  topPlaces: CountStat[];
+  topHabits: CountStat[];
+  boosts: Boost[];
+  numbers: NumberStat[];
+  times: TimeStat[];
+  journal: JournalStat | null;
 }
 
 const avg = (values: number[]) => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
+const daysBetween = (a: string, b: string) =>
+  Math.round((parseLocalDateString(b).getTime() - parseLocalDateString(a).getTime()) / 86_400_000);
 
 /** Longest run of consecutive days. Dates must be sorted ascending and unique. */
-function longestRun(dates: string[]): number {
-  let best = 0;
-  let run = 0;
-  let prev: Date | null = null;
+export function longestStretch(dates: string[]): Stretch | null {
+  let best: string[] = [];
+  let run: string[] = [];
   for (const date of dates) {
-    const d = parseLocalDateString(date);
-    run = prev && Math.round((d.getTime() - prev.getTime()) / 86_400_000) === 1 ? run + 1 : 1;
-    best = Math.max(best, run);
-    prev = d;
+    run = run.length && daysBetween(run[run.length - 1]!, date) === 1 ? [...run, date] : [date];
+    if (run.length > best.length) best = run;
   }
-  return best;
+  return best.length ? { start: best[0]!, end: best[best.length - 1]!, dates: best } : null;
 }
 
-function bestKey(groups: Map<number, number[]>): number | null {
-  let best: { key: number; avg: number } | null = null;
-  for (const [key, values] of groups) {
-    const a = avg(values);
-    if (a !== null && values.length >= MIN_SAMPLES && (!best || a > best.avg)) best = { key, avg: a };
-  }
-  return best?.key ?? null;
+function pushTo<K>(map: Map<K, string[]>, key: K, date: string) {
+  const list = map.get(key);
+  if (list) list.push(date);
+  else map.set(key, [date]);
+}
+
+/** Circular mean of clock times, so 23:30 and 00:30 average to midnight rather than noon. */
+function timeStats(points: { date: string; mins: number }[]) {
+  const angle = (m: number) => (m / 1440) * 2 * Math.PI;
+  const sin = points.reduce((a, p) => a + Math.sin(angle(p.mins)), 0);
+  const cos = points.reduce((a, p) => a + Math.cos(angle(p.mins)), 0);
+  const mean = ((Math.atan2(sin, cos) / (2 * Math.PI)) * 1440 + 1440) % 1440;
+  // Earliest and latest relative to the usual time, again across midnight
+  const offset = (m: number) => ((m - mean + 2160) % 1440) - 720;
+  const sorted = [...points].sort((a, b) => offset(a.mins) - offset(b.mins));
+  return { mean, earliest: sorted[0]!, latest: sorted[sorted.length - 1]! };
 }
 
 export function computeWrapped(
@@ -68,60 +156,175 @@ export function computeWrapped(
     ? yearDays
     : Math.floor((now.getTime() - new Date(year, 0, 1).getTime()) / 86_400_000) + 1;
 
-  // Mood readings
-  const readings = mood
-    ? entries.flatMap(e => {
-        const v = e.data[mood.id];
-        return typeof v === 'number' ? [{ date: e.date, value: v }] : [];
-      })
-    : [];
-
-  const moodShare = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } as Record<MoodLevel, number>;
-  const byMonth = new Map<number, number[]>();
-  const byWeekday = new Map<number, number[]>();
-  for (const r of readings) {
-    moodShare[moodLevel(r.value, mood!)] += 1 / readings.length;
-    const d = parseLocalDateString(r.date);
-    byMonth.set(d.getMonth(), [...(byMonth.get(d.getMonth()) ?? []), r.value]);
-    byWeekday.set(d.getDay(), [...(byWeekday.get(d.getDay()) ?? []), r.value]);
-  }
-
-  const bestMonthIdx = bestKey(byMonth);
-  const bestWeekdayIdx = bestKey(byWeekday);
-  const bestDay = readings.reduce<{ date: string; value: number } | null>(
-    (best, r) => (!best || r.value > best.value ? r : best),
-    null,
-  );
-
-  // Places and habits
-  const placeCounts = new Map<string, number>();
-  const habitCounts = new Map<string, number>();
-  for (const e of entries) {
-    for (const m of metrics) {
-      const v = e.data[m.id];
-      if (m.type === 'location' && v && typeof v === 'object') {
-        const name = (v as LocationValue).name.split(',')[0]!.trim();
-        placeCounts.set(name, (placeCounts.get(name) ?? 0) + 1);
-      }
-      if (m.type === 'checkbox' && v === true) habitCounts.set(m.label, (habitCounts.get(m.label) ?? 0) + 1);
+  // --- Mood ---
+  const moodByDate = new Map<string, number>();
+  if (mood) {
+    for (const e of entries) {
+      const v = e.data[mood.id];
+      if (typeof v === 'number') moodByDate.set(e.date, v);
     }
   }
-  const top = (counts: Map<string, number>, n: number) =>
-    [...counts].sort((a, b) => b[1] - a[1]).slice(0, n);
+  const readings = [...moodByDate].map(([date, value]) => ({ date, value }));
+  const moodAvgOf = (dates: string[]) => avg(dates.flatMap(d => (moodByDate.has(d) ? [moodByDate.get(d)!] : [])));
 
+  const moodShare = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } as Record<MoodLevel, number>;
+  const moodDates = { 1: [], 2: [], 3: [], 4: [], 5: [] } as Record<MoodLevel, string[]>;
+  const byMonth = new Map<number, string[]>();
+  const byWeekday = new Map<number, string[]>();
+  for (const r of readings) {
+    const level = moodLevel(r.value, mood!);
+    moodShare[level] += 1 / readings.length;
+    moodDates[level].push(r.date);
+    const d = parseLocalDateString(r.date);
+    pushTo(byMonth, d.getMonth(), r.date);
+    pushTo(byWeekday, d.getDay(), r.date);
+  }
+
+  const group = (map: Map<number, string[]>, key: number): GroupStat => {
+    const dates = map.get(key) ?? [];
+    return { key, avg: moodAvgOf(dates), dates };
+  };
+  const months = MONTHS.map((_, i) => group(byMonth, i));
+  const weekdays = [1, 2, 3, 4, 5, 6, 0].map(i => group(byWeekday, i));
+  const byAvg = (groups: GroupStat[], min: number) =>
+    groups.filter(g => g.avg !== null && g.dates.length >= min).sort((a, b) => b.avg! - a.avg!);
+  const rankedMonths = byAvg(months, MIN_MONTH_SAMPLES);
+  const bestMonth = rankedMonths[0] ?? null;
+  const hardestMonth = rankedMonths.length > 1 ? rankedMonths[rankedMonths.length - 1]! : null;
+
+  let goodThreshold: number | null = null;
+  if (mood) {
+    const step = mood.step || 1;
+    for (let v = mood.min; v <= mood.max + 1e-9; v += step) {
+      if (moodLevel(v, mood) >= 4) { goodThreshold = Math.round(v * 100) / 100; break; }
+    }
+  }
+
+  const topValue = readings.reduce((m, r) => Math.max(m, r.value), -Infinity);
+  const bestDays = readings.filter(r => r.value === topValue).reverse();
+
+  // --- Places, habits and the rest of the metrics ---
+  const placeDates = new Map<string, string[]>();
+  const numbers: NumberStat[] = [];
+  const times: TimeStat[] = [];
+  const habits: CountStat[] = [];
+  let journal: JournalStat | null = null;
+
+  for (const m of metrics) {
+    if (m.type === 'location') {
+      for (const e of entries) {
+        const v = e.data[m.id] as LocationValue | null | undefined;
+        const name = v && typeof v === 'object' ? v.name?.split(',')[0]?.trim() : '';
+        if (name) pushTo(placeDates, name, e.date);
+      }
+    } else if (m.type === 'checkbox') {
+      const dates = entries.filter(e => e.data[m.id] === true).map(e => e.date);
+      if (dates.length) habits.push({ label: m.label, icon: m.icon, color: m.color, count: dates.length, dates, avgMood: moodAvgOf(dates) });
+    } else if ((m.type === 'slider' && m.id !== mood?.id) || m.type === 'number' || m.type === 'calculated') {
+      const points = entries.flatMap(e => {
+        const v = e.data[m.id];
+        return typeof v === 'number' && !isNaN(v) ? [{ date: e.date, value: v }] : [];
+      });
+      if (points.length >= MIN_SAMPLES) {
+        numbers.push({
+          metric: m,
+          avg: avg(points.map(p => p.value))!,
+          min: points.reduce((a, p) => (p.value < a.value ? p : a)),
+          max: points.reduce((a, p) => (p.value > a.value ? p : a)),
+          dates: points.map(p => p.date),
+        });
+      }
+    } else if (m.type === 'time') {
+      const points = entries.flatMap(e => {
+        const v = e.data[m.id];
+        return typeof v === 'string' && /^\d{1,2}:\d{2}$/.test(v) ? [{ date: e.date, mins: timeToMins(v) }] : [];
+      });
+      if (points.length >= MIN_SAMPLES) {
+        const { mean, earliest, latest } = timeStats(points);
+        times.push({
+          metric: m,
+          avg: minsToTime(mean),
+          earliest: { date: earliest.date, time: minsToTime(earliest.mins) },
+          latest: { date: latest.date, time: minsToTime(latest.mins) },
+          dates: points.map(p => p.date),
+        });
+      }
+    } else if (m.type === 'text') {
+      const notes = entries.flatMap(e => {
+        const v = e.data[m.id];
+        const words = typeof v === 'string' ? v.trim().split(/\s+/).filter(Boolean).length : 0;
+        return words ? [{ date: e.date, words }] : [];
+      });
+      // Several text metrics add up into one journal
+      if (notes.length) {
+        const longest = notes.reduce((a, n) => (n.words > a.words ? n : a));
+        const prev = journal as JournalStat | null;
+        journal = {
+          label: prev ? 'notes' : m.label.toLowerCase(),
+          words: (prev?.words ?? 0) + notes.reduce((a, n) => a + n.words, 0),
+          dates: [...new Set([...(prev?.dates ?? []), ...notes.map(n => n.date)])].sort(),
+          longest: prev && prev.longest.words >= longest.words ? prev.longest : longest,
+        };
+      }
+    }
+  }
+
+  const topPlaces: CountStat[] = [...placeDates]
+    .sort((a, b) => b[1].length - a[1].length)
+    .slice(0, 5)
+    .map(([label, dates]) => ({ label, count: dates.length, dates, avgMood: moodAvgOf(dates) }));
+  const topHabits = [...habits].sort((a, b) => b.count - a.count).slice(0, 5);
+
+  // --- What lifted your mood: days with a habit or place vs. the days without ---
+  const boosts: Boost[] = [];
+  if (mood && readings.length >= MIN_BOOST_SAMPLES * 2) {
+    const minDelta = (mood.max - mood.min) * 0.04;
+    const consider = (label: string, kind: Boost['kind'], dates: string[], icon?: string) => {
+      const set = new Set(dates);
+      const withV = readings.filter(r => set.has(r.date)).map(r => r.value);
+      const withoutV = readings.filter(r => !set.has(r.date)).map(r => r.value);
+      if (withV.length < MIN_BOOST_SAMPLES || withoutV.length < MIN_BOOST_SAMPLES) return;
+      const delta = avg(withV)! - avg(withoutV)!;
+      if (delta > minDelta) boosts.push({ label, icon, kind, delta, withAvg: avg(withV)!, dates });
+    };
+    for (const h of habits) consider(h.label, 'habit', h.dates, h.icon);
+    for (const [name, dates] of placeDates) consider(name, 'place', dates, 'solar:map-point-bold');
+    boosts.sort((a, b) => b.delta - a.delta).splice(4);
+  }
+
+  const loggedDates = entries.map(e => e.date);
   return {
     year,
     daysLogged: entries.length,
     daysInYear,
-    longestStreak: longestRun(entries.map(e => e.date)),
+    loggedDates,
+    firstDate: loggedDates[0] ?? null,
+    longestStreak: longestStretch(loggedDates),
     avgMood: avg(readings.map(r => r.value)),
     moodShare,
-    monthlyMood: MONTHS.map((_, i) => avg(byMonth.get(i) ?? [])),
-    bestMonth: bestMonthIdx === null ? null : MONTHS[bestMonthIdx]!,
-    bestWeekday: bestWeekdayIdx === null ? null : WEEKDAYS[bestWeekdayIdx]!,
-    longestGoodStreak: mood ? longestRun(readings.filter(r => moodLevel(r.value, mood) >= 4).map(r => r.date)) : 0,
-    bestDay,
-    topPlaces: top(placeCounts, 3).map(([name, count]) => ({ name, count })),
-    topHabits: top(habitCounts, 5).map(([label, count]) => ({ label, count })),
+    moodDates,
+    months,
+    weekdays,
+    bestMonth,
+    hardestMonth,
+    bestWeekday: byAvg(weekdays, MIN_SAMPLES)[0] ?? null,
+    goodThreshold,
+    longestGoodStretch: mood ? longestStretch(readings.filter(r => moodLevel(r.value, mood) >= 4).map(r => r.date)) : null,
+    bestDays,
+    topPlaces,
+    topHabits,
+    boosts,
+    numbers,
+    times,
+    journal,
   };
+}
+
+/** A metric value with its unit, rounded for display: "7.4 h", "3.2/5", "12 kg". */
+export function formatMetricNumber(v: number, metric: MetricConfig): string {
+  const r = Math.round(v * 10) / 10;
+  if (metric.type === 'calculated') return `${r} ${(metric as CalculatedMetricConfig).formula.unit === 'hours' ? 'h' : 'min'}`;
+  if (metric.type === 'slider') return `${r}/${(metric as SliderMetricConfig).max}`;
+  const unit = (metric as NumberMetricConfig).unit;
+  return unit ? `${r} ${unit}` : String(r);
 }
