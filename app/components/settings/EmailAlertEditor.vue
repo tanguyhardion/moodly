@@ -7,7 +7,7 @@
       <h3 class="text-2xl font-extrabold">{{ isEditing ? "Edit alert" : "New alert" }}</h3>
     </div>
 
-    <div class="flex flex-1 flex-col gap-6 overflow-y-auto px-6 pt-3 pb-6">
+    <div class="sheet-body flex flex-col gap-6 px-6 pt-3 pb-6">
       <div>
         <label for="alert-name" class="field-label">Name</label>
         <input id="alert-name" v-model="localAlert.name" type="text" placeholder="e.g. Low mood" class="input" />

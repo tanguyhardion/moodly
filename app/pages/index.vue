@@ -179,8 +179,8 @@ function resetDrag() {
 }
 
 function handleTouchStart(e: TouchEvent) {
-  // Leave horizontal gestures on sliders and text fields alone
-  ignoreTouch = !!(e.target as HTMLElement | null)?.closest('input[type="range"], textarea, .dp__menu');
+  // Leave gestures on sliders, text fields and anything in a dialog alone
+  ignoreTouch = !!(e.target as HTMLElement | null)?.closest('input[type="range"], textarea, .dp__menu, [role="dialog"]');
   touchStartX.value = e.changedTouches[0]!.clientX;
   touchStartY.value = e.changedTouches[0]!.clientY;
   dragAxis = null;

@@ -19,7 +19,7 @@
             </button>
           </div>
 
-          <div class="flex-1 overflow-y-auto px-6 pb-6">
+          <div class="sheet-body px-6 pb-6">
             <LoadingState v-if="loading" />
             <div v-else class="flex flex-col gap-8 pt-2">
               <section class="flex flex-col gap-3">

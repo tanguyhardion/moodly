@@ -1,8 +1,9 @@
 <template>
+  <Teleport to="body">
   <Transition name="fade">
     <div v-if="modelValue" class="overlay z-[210]" @click.self="closeForm">
       <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="metric-form-title">
-        <div class="flex-1 overflow-y-auto px-6 pt-6 pb-2">
+        <div class="sheet-body px-6 pt-6 pb-2">
           <h3 id="metric-form-title" class="text-2xl font-extrabold">{{ isEditing ? 'Edit metric' : 'New metric' }}</h3>
 
           <div class="mt-5 flex flex-col gap-5">
@@ -212,6 +213,7 @@
       </div>
     </div>
   </Transition>
+  </Teleport>
 </template>
 
 <script setup lang="ts">

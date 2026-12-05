@@ -1,4 +1,6 @@
 <template>
+  <!-- On <body>, outside the Today page, so its swipe-between-days gesture never sees touches in here -->
+  <Teleport to="body">
   <Transition name="fade">
     <div v-if="isOpen" class="overlay" @click.self="close">
       <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="builder-title">
@@ -14,7 +16,7 @@
         </div>
 
         <!-- Metric List -->
-        <div class="flex-1 overflow-y-auto px-6 pb-4">
+        <div class="sheet-body px-6 pb-4">
           <div v-if="localMetrics.length === 0" class="empty-state py-10">
             <Icon name="solar:clipboard-list-bold" size="40" class="text-faint" />
             <p class="text-base font-semibold text-ink">No metrics yet</p>
@@ -67,6 +69,7 @@
     :existingMetrics="localMetrics"
     @confirm="onFormConfirm"
   />
+  </Teleport>
 </template>
 
 <script setup lang="ts">

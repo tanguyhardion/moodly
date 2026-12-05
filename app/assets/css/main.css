@@ -243,8 +243,15 @@
     @apply fixed inset-0 z-[200] flex items-end justify-center bg-black/40 p-0 backdrop-blur-sm sm:items-center sm:p-4;
   }
 
+  /* dvh follows the visible height on phones, where browser bars come and go */
   .sheet {
-    @apply flex max-h-[92vh] w-full flex-col overflow-hidden rounded-t-card bg-surface shadow-pop sm:max-w-lg sm:rounded-card;
+    @apply flex max-h-[92vh] max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-card bg-surface shadow-pop sm:max-w-lg sm:rounded-card;
+  }
+
+  /* The scrolling part of a sheet. min-h-0 lets it shrink below its content inside the
+     flex column, so it scrolls instead of being clipped; overscroll stays in the sheet. */
+  .sheet-body {
+    @apply min-h-0 flex-1 overflow-y-auto overscroll-contain;
   }
 
   .toast {
