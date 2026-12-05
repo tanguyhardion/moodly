@@ -53,10 +53,15 @@ export function useEntries() {
       }
 
       // A reminder still sitting in the notification tray is stale now; if the check-in is
-      // only partly done, the next hourly nudge brings it back
+      // only partly done, the next hourly nudge brings it back. Time reminders (tag
+      // `time-reminder-<metric id>`) go once the value they ask for is saved
       navigator.serviceWorker?.ready
-        .then((registration) => registration.getNotifications({ tag: "daily-reminder" }))
-        .then((notifications) => notifications.forEach((n) => n.close()))
+        .then((registration) => registration.getNotifications())
+        .then((notifications) => notifications.forEach((n) => {
+          const timeMetric = n.tag.startsWith("time-reminder-") ? n.tag.slice("time-reminder-".length) : null;
+          const logged = timeMetric !== null && typeof data[timeMetric] === "string" && data[timeMetric] !== "";
+          if (n.tag === "daily-reminder" || logged) n.close();
+        }))
         .catch(() => {});
 
       // Check and send email alerts for this entry (non-blocking)

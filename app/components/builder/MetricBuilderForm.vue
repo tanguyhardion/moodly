@@ -140,10 +140,20 @@
               </div>
             </div>
 
-            <div v-if="formData.type === 'time'">
-              <label for="metric-placeholder-t" class="field-label">Placeholder</label>
-              <input id="metric-placeholder-t" v-model="formData.placeholder" type="text" placeholder="HH:MM" class="input" />
-            </div>
+            <template v-if="formData.type === 'time'">
+              <div>
+                <label for="metric-placeholder-t" class="field-label">Placeholder</label>
+                <input id="metric-placeholder-t" v-model="formData.placeholder" type="text" placeholder="HH:MM" class="input" />
+              </div>
+              <ToggleSwitch v-model="formData.reminder" @update:modelValue="onReminderToggle">
+                Remind me at my usual time
+                <template #description>{{ reminderDescription }}</template>
+              </ToggleSwitch>
+              <ToggleSwitch v-if="formData.reminder" v-model="formData.reminderNextDay">
+                Logged the evening before
+                <template #description>For a bedtime: a reminder in the evening fills the next day's entry, so it pairs with that morning's wake-up.</template>
+              </ToggleSwitch>
+            </template>
 
             <template v-if="formData.type === 'location'">
               <div>
@@ -220,6 +230,7 @@
 import type { MetricConfig, MetricType, CalculatedMetricConfig, ScaleInput } from '~/types';
 import { METRIC_TYPE_OPTIONS } from '~/types';
 import { scaleSteps, suggestScaleInput } from '~/shared/scale';
+import { formatClockTime, usualTime } from '~/shared/time';
 import { generateId } from '~/utils/helpers';
 
 const props = defineProps<{
@@ -301,6 +312,9 @@ interface FormState {
   multiline: boolean;
   // Location metric fields
   enableWeather: boolean;
+  // Time metric fields
+  reminder: boolean;
+  reminderNextDay: boolean;
   // Calculated metric fields
   formulaType: 'time_diff';
   calcFromMetricId: string;
@@ -326,6 +340,8 @@ const defaultForm = (): FormState => ({
   maxLength: undefined,
   multiline: false,
   enableWeather: false,
+  reminder: false,
+  reminderNextDay: false,
   formulaType: 'time_diff',
   calcFromMetricId: '',
   calcToMetricId: '',
@@ -333,6 +349,39 @@ const defaultForm = (): FormState => ({
 });
 
 const formData = ref<FormState>(defaultForm());
+
+// --- Time reminder ---
+const { entries } = useEntries();
+
+/** Usual time of the metric being edited, learned from its past values the same way the backend does. */
+const learnedTime = computed(() => {
+  const id = props.editingMetric?.id;
+  if (!id || props.editingMetric?.type !== 'time') return null;
+  return usualTime(entries.value.map(e => ({ date: e.date, value: e.data[id] })));
+});
+
+/** Reminders are checked every quarter of an hour, at or just before the usual time. */
+const REMINDER_SLOT_MINUTES = 15;
+
+const reminderDescription = computed(() => {
+  const learned = learnedTime.value;
+  if (!learned) return 'Moodly learns when you usually log it, then sends a notification at that time if it is still empty.';
+  if (learned.minutes === null) {
+    return `Learning your usual time: ${learned.samples} of ${learned.needed} entries so far. Reminders start once there are enough.`;
+  }
+  const at = Math.floor(learned.minutes / REMINDER_SLOT_MINUTES) * REMINDER_SLOT_MINUTES;
+  return `You usually log it around ${formatClockTime(learned.minutes)} (last ${learned.samples} entries), so the reminder comes at ${formatClockTime(at)}. It follows your habits as they change.`;
+});
+
+/** A time measured against a later one (bedtime → wake-up) is usually logged the evening before. */
+const startsATimeSpan = computed(() =>
+  props.existingMetrics.some(m => m.type === 'calculated' && m.formula.fromMetricId === props.editingMetric?.id),
+);
+
+/** Switching the reminder on suggests "evening before" for a time that starts a span. */
+function onReminderToggle(on: boolean) {
+  if (on) formData.value.reminderNextDay = startsATimeSpan.value;
+}
 
 const isNumericType = computed(() => NUMERIC_TYPES.includes(formData.value.type));
 
@@ -364,6 +413,8 @@ watch(
         maxLength: (metric as any).maxLength ?? undefined,
         multiline: (metric as any).multiline ?? false,
         enableWeather: (metric as any).enableWeather ?? false,
+        reminder: !!(metric as any).reminder,
+        reminderNextDay: !!(metric as any).reminder?.nextDay,
         formulaType: (metric as CalculatedMetricConfig).formula?.formulaType ?? 'time_diff',
         calcFromMetricId: (metric as CalculatedMetricConfig).formula?.fromMetricId ?? '',
         calcToMetricId: (metric as CalculatedMetricConfig).formula?.toMetricId ?? '',
@@ -437,7 +488,14 @@ function confirmForm() {
       } as MetricConfig;
       break;
     case 'time':
-      config = { ...base, type: 'time', id, order, placeholder: f.placeholder || undefined } as MetricConfig;
+      config = {
+        ...base,
+        type: 'time',
+        id,
+        order,
+        placeholder: f.placeholder || undefined,
+        reminder: f.reminder ? { nextDay: f.reminderNextDay || undefined } : undefined,
+      } as MetricConfig;
       break;
     case 'location':
       config = {

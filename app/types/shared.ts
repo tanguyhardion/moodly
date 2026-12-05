@@ -68,6 +68,16 @@ export interface TimeMetricConfig extends MetricConfigBase {
   type: 'time';
   /** Placeholder text, e.g. "HH:MM" */
   placeholder?: string;
+  /** Push a reminder at the usual time learned from past entries. Unset: no reminder. */
+  reminder?: TimeReminder;
+}
+
+export interface TimeReminder {
+  /**
+   * The time is logged the evening before the day it counts for (e.g. bedtime, measured
+   * against the next morning's wake-up): a reminder after noon fills tomorrow's entry.
+   */
+  nextDay?: boolean;
 }
 
 export interface LocationMetricConfig extends MetricConfigBase {

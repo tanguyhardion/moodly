@@ -3,6 +3,7 @@ import { moodLevel, type MoodLevel } from '~/utils/moodColors';
 import { parseLocalDateString } from '~/utils/helpers';
 import { minsToTime, timeToMins } from '~/utils/statsMath';
 import { improvement, rangeShare, scaleSteps } from '~/shared/scale';
+import { circularMean } from '~/shared/time';
 
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 export const WEEKDAYS = ['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'];
@@ -135,10 +136,8 @@ function pushTo<K>(map: Map<K, string[]>, key: K, date: string) {
 
 /** Circular mean of clock times, so 23:30 and 00:30 average to midnight rather than noon. */
 function timeStats(points: { date: string; mins: number }[]) {
-  const angle = (m: number) => (m / 1440) * 2 * Math.PI;
-  const sin = points.reduce((a, p) => a + Math.sin(angle(p.mins)), 0);
-  const cos = points.reduce((a, p) => a + Math.cos(angle(p.mins)), 0);
-  const mean = ((Math.atan2(sin, cos) / (2 * Math.PI)) * 1440 + 1440) % 1440;
+  // Times spread evenly round the clock have no mean: fall back to the first one
+  const mean = circularMean(points.map(p => ({ minutes: p.mins }))) ?? points[0]!.mins;
   // Earliest and latest relative to the usual time, again across midnight
   const offset = (m: number) => ((m - mean + 2160) % 1440) - 720;
   const sorted = [...points].sort((a, b) => offset(a.mins) - offset(b.mins));

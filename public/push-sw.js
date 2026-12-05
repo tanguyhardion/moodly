@@ -24,7 +24,12 @@ self.addEventListener("notificationclick", (event) => {
   event.waitUntil(
     self.clients.matchAll({ type: "window", includeUncontrolled: true }).then((windows) => {
       const open = windows.find((w) => w.url.startsWith(self.registration.scope));
-      return open ? open.focus() : self.clients.openWindow(target);
+      if (!open) return self.clients.openWindow(target);
+      // A notification about a given day (e.g. `?date=`) moves the open app there; others just focus it
+      if (event.notification.data?.url && open.url !== target && "navigate" in open) {
+        return open.navigate(target).then((client) => (client ?? open).focus());
+      }
+      return open.focus();
     }),
   );
 });
