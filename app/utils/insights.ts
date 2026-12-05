@@ -4,7 +4,7 @@ import { getCurrentDateString, parseLocalDateString } from '~/utils/helpers';
 import { fmtShortDate, getNumericVals, linearSlope, pearson } from '~/utils/statsMath';
 import { toneOf } from '~/utils/insightUtils';
 import { WEEKDAYS } from '~/utils/wrapped';
-import { direction, goodness, improvement, metricRange, rangeShare } from '~/shared/scale';
+import { direction, goodness, improvement, metricRange, rangeShare, scaleSteps } from '~/shared/scale';
 
 // Pure insight calculations for the insights page. `useInsightsData` wires these to reactive state.
 // `filtered` is always the current period's entries sorted by date ascending.
@@ -391,10 +391,14 @@ export function computeAchievements(entries: DailyEntry[], pm: MetricConfig | nu
     // A "high" day: near the best end of a bounded scale, else half a deviation better than average
     const range = metricRange(pm);
     const bounded = pm as SliderMetricConfig;
-    const threshold = range == null
+    const rawThreshold = range == null
       ? avg + std * 0.5 * direction(pm)
       : direction(pm) > 0 ? bounded.min + range * HIGH_GOODNESS : bounded.max - range * HIGH_GOODNESS;
-    const isHigh = (v: number) => !isBetter(threshold, v, pm);
+    const reaches = (v: number, t: number) => !isBetter(t, v, pm);
+    // On a scale, show the least good value that qualifies ("≥ 8/10", not "≥ 7.8/10")
+    const qualifyingSteps = pm.type === 'slider' ? scaleSteps(pm).filter(v => reaches(v, rawThreshold)) : [];
+    const threshold = qualifyingSteps.length ? bestBy(qualifyingSteps, v => -v, pm)! : rawThreshold;
+    const isHigh = (v: number) => reaches(v, threshold);
     let streak = 0;
     let maxStreak = 0;
     for (const p of allVals) {
