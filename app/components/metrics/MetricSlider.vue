@@ -30,21 +30,29 @@
       </button>
     </div>
 
-    <!-- A draggable range input -->
-    <input
+    <!-- A draggable range: the native input takes the input, the drawn thumb glides to it -->
+    <div
       v-else
-      type="range"
-      :min="config.min"
-      :max="config.max"
-      :step="config.step"
-      :value="currentValue ?? config.min"
-      :aria-label="config.label"
       class="range"
       :class="{ 'is-empty': currentValue === null }"
-      :style="{ '--p': `${progress}%`, '--accent': rangeAccent }"
-      @input="handleInput"
-      @pointerup="commitIfEmpty"
-    />
+      :style="{ '--range-p': progress, '--range-accent': rangeAccent }"
+    >
+      <div class="range-track" aria-hidden="true">
+        <div class="range-fill" />
+        <div class="range-thumb" />
+      </div>
+      <input
+        type="range"
+        :min="config.min"
+        :max="config.max"
+        :step="config.step"
+        :value="currentValue ?? config.min"
+        :aria-label="config.label"
+        class="range-input"
+        @input="handleInput"
+        @pointerup="commitIfEmpty"
+      />
+    </div>
 
     <div class="flex justify-between text-xs font-medium text-muted">
       <span>{{ config.labels?.[0] || config.min }}</span>
@@ -76,10 +84,11 @@ const currentValue = computed(() => {
 
 const steps = computed(() => scaleSteps(props.config));
 
+/** How far along the scale the value sits, 0..1. */
 const progress = computed(() => {
   const range = props.config.max - props.config.min;
   if (range === 0 || currentValue.value === null) return 0;
-  return ((currentValue.value - props.config.min) / range) * 100;
+  return (currentValue.value - props.config.min) / range;
 });
 
 const isMainMetric = computed(() => mainMetric.value?.id === props.config.id);

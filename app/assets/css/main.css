@@ -272,39 +272,96 @@
 }
 
 /* ============================================
-   Range input for long slider scales. Set `--p` (fill %) and `--accent` inline.
+   Range slider for long scales. A transparent native input on top handles
+   pointer, keyboard and accessibility; the track, fill and thumb beneath are
+   drawn from `--range-p` (0..1) and `--range-accent`, set inline. Registering
+   both lets them transition, so the thumb glides between steps.
    ============================================ */
+@property --range-p {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+@property --range-accent {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: transparent;
+}
+
 .range {
-  appearance: none;
-  width: 100%;
+  --thumb: 1.625rem;
+  position: relative;
+  height: var(--thumb);
+  transition:
+    --range-p 0.28s cubic-bezier(0.34, 1.25, 0.64, 1),
+    --range-accent 0.28s ease;
+}
+.range-track {
+  position: absolute;
+  inset-inline: 0;
+  top: 50%;
   height: 0.625rem;
+  translate: 0 -50%;
   border-radius: 999px;
-  background: linear-gradient(to right, var(--accent, var(--mood)) var(--p, 0%), var(--surface-2) var(--p, 0%));
-  cursor: pointer;
+  background: var(--surface-2);
 }
-.range::-webkit-slider-thumb {
-  appearance: none;
-  width: 1.625rem;
-  height: 1.625rem;
+.range-fill {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  /* Ends under the thumb's center */
+  width: calc(var(--thumb) / 2 + (100% - var(--thumb)) * var(--range-p));
+  border-radius: inherit;
+  background: var(--range-accent);
+}
+.range-thumb {
+  position: absolute;
+  top: 50%;
+  left: calc((100% - var(--thumb)) * var(--range-p));
+  width: var(--thumb);
+  height: var(--thumb);
+  translate: 0 -50%;
   border-radius: 50%;
   background: var(--surface);
-  border: 5px solid var(--accent, var(--mood));
+  border: 5px solid var(--range-accent);
   box-shadow: var(--shadow-card);
+  transition: scale 0.15s ease, box-shadow 0.15s ease;
 }
-.range::-moz-range-thumb {
-  width: 1rem;
-  height: 1rem;
-  border-radius: 50%;
-  background: var(--surface);
-  border: 5px solid var(--accent, var(--mood));
-  box-shadow: var(--shadow-card);
+.range:has(.range-input:active) .range-thumb {
+  scale: 1.12;
+}
+.range:has(.range-input:focus-visible) .range-thumb {
+  box-shadow: var(--shadow-card), 0 0 0 4px color-mix(in srgb, var(--range-accent) 35%, transparent);
 }
 /* No value yet: the thumb rests on the minimum, faded so it doesn't read as a choice */
-.range.is-empty::-webkit-slider-thumb {
+.range.is-empty .range-fill {
+  visibility: hidden;
+}
+.range.is-empty .range-thumb {
   border-color: var(--line);
 }
-.range.is-empty::-moz-range-thumb {
-  border-color: var(--line);
+
+/* The native control: invisible, but its thumb matches the drawn one so taps land where they look */
+.range-input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  appearance: none;
+  background: transparent;
+  opacity: 0;
+  cursor: pointer;
+}
+.range-input::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+}
+.range-input::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
 }
 
 /* ============================================
