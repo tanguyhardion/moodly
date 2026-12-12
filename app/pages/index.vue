@@ -118,8 +118,8 @@
     <MetricBuilder v-model="showBuilder" :metrics="metricConfigs" :main-metric-id="mainMetricId" @save="handleSaveConfig" />
 
     <Transition name="toast">
-      <div v-if="showToast" class="toast" role="status">
-        <Icon name="solar:check-circle-bold" size="20" />
+      <div v-if="showToast" class="toast" :class="{ 'bg-danger text-white': toastTone === 'error' }" role="status">
+        <Icon :name="toastTone === 'error' ? 'solar:danger-circle-bold' : 'solar:check-circle-bold'" size="20" />
         {{ toastMessage }}
       </div>
     </Transition>
@@ -322,6 +322,7 @@ const isSaving = ref(false);
 const showBuilder = ref(false);
 const showToast = ref(false);
 const toastMessage = ref('');
+const toastTone = ref<'success' | 'error'>('success');
 
 // Sticky header logic
 const dateSelectorRef = ref<HTMLElement | null>(null);
@@ -459,7 +460,7 @@ async function handleSave() {
     isRestoredDraft.value = false;
     showToastNotification('Entry saved successfully!');
   } catch {
-    showToastNotification('Failed to save entry');
+    showToastNotification('Failed to save entry', 'error');
   } finally {
     isSaving.value = false;
   }
@@ -479,12 +480,13 @@ async function handleSaveConfig(metrics: MetricConfig[], newMainMetricId: string
     // Re-init entry data with new metrics
     loadEntryForDate(selectedDateString.value);
   } catch {
-    showToastNotification('Failed to save configuration');
+    showToastNotification('Failed to save configuration', 'error');
   }
 }
 
-function showToastNotification(message: string) {
+function showToastNotification(message: string, tone: 'success' | 'error' = 'success') {
   toastMessage.value = message;
+  toastTone.value = tone;
   showToast.value = true;
   setTimeout(() => { showToast.value = false; }, 2500);
 }
