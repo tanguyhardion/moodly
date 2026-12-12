@@ -99,6 +99,11 @@ export const moodlyBackendService = {
     sessionStorage.setItem(SESSION_TOKEN_KEY, session.token);
   },
 
+  /** Checks the master password without touching the current session. */
+  verifyPassword: async (password: string): Promise<void> => {
+    await apiPost<SessionToken>("/api/verify-password", { password });
+  },
+
   // --- Passkeys (Face ID / fingerprint) ---
   /** Prompts for Face ID / fingerprint, then exchanges the signed result for a session token. */
   loginWithPasskey: async (passkeyId?: string): Promise<void> => {

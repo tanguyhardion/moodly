@@ -1,6 +1,18 @@
 <template>
-  <div class="flex flex-col gap-2">
+  <div v-if="isLocked" class="flex flex-col gap-2">
+    <MetricHeader :config="config" />
+    <button
+      type="button"
+      class="flex min-h-24 w-full flex-col items-center justify-center gap-1.5 rounded-2xl bg-surface-2 px-4 py-5 text-muted transition hover:bg-mood-soft"
+      @click="unlock"
+    >
+      <Icon name="solar:lock-keyhole-bold" size="24" />
+      <span class="text-sm font-semibold">Locked. Enter your password to read or write.</span>
+    </button>
+  </div>
+  <div v-else class="flex flex-col gap-2">
     <MetricHeader :config="config">
+      <Icon v-if="config.encrypted" name="solar:lock-keyhole-unlocked-bold" size="16" class="text-faint" title="Encrypted with your password" />
       <span v-if="config.maxLength" class="text-xs font-medium tabular-nums" :class="charCountWarn ? 'text-warning' : 'text-faint'">
         {{ charCount }} / {{ config.maxLength }}
       </span>
@@ -38,6 +50,10 @@ const props = defineProps<{
 const emit = defineEmits<{
   'update:modelValue': [value: string];
 }>();
+
+const { isUnlocked, requestUnlock } = useVault();
+const isLocked = computed(() => !!props.config.encrypted && !isUnlocked.value);
+const unlock = () => { void requestUnlock(); };
 
 const currentValue = computed(() => {
   const v = props.modelValue;

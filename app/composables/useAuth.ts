@@ -22,6 +22,8 @@ export function useAuth() {
     await moodlyBackendService.login(password);
     isAuthenticated.value = true;
     prefetchPasskeyChallenge();
+    // Typing the password is what opens protected notes; a passkey login leaves them locked
+    void useVault().unlockAfterLogin(password);
   };
 
   const loginWithPasskey = async (passkeyId?: string) => {
@@ -33,6 +35,7 @@ export function useAuth() {
   const logout = () => {
     clearSessionToken();
     isAuthenticated.value = false;
+    useVault().lock();
   };
 
   return {
