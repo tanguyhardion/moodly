@@ -49,8 +49,11 @@
         :value="currentValue ?? config.min"
         :aria-label="config.label"
         class="range-input"
+        @pointerdown="onPointerDown"
+        @pointermove="onPointerMove"
+        @pointerup="onPointerUp"
+        @pointercancel="gesture = 'cancelled'"
         @input="handleInput"
-        @pointerup="commitIfEmpty"
       />
     </div>
 
@@ -116,13 +119,55 @@ function stepStyle(v: number) {
     : { background: 'var(--surface-2)', color: 'var(--muted)' };
 }
 
-function handleInput(e: Event) {
-  const val = Number((e.target as HTMLInputElement).value);
-  emit('update:modelValue', val);
+/**
+ * Touch: the native input sets a value the moment a finger lands, so scrolling past a slider
+ * would change it. Vertical pans (touch-action: pan-y) scroll the page instead; we only
+ * commit once the finger moves sideways (a drag) or lifts without scrolling (a tap).
+ */
+type Gesture = 'idle' | 'pending' | 'dragging' | 'cancelled';
+const gesture = ref<Gesture>('idle');
+let startX = 0;
+let startY = 0;
+let pendingValue: number | null = null;
+
+function onPointerDown(e: PointerEvent) {
+  startX = e.clientX;
+  startY = e.clientY;
+  pendingValue = null;
+  gesture.value = e.pointerType === 'mouse' ? 'dragging' : 'pending';
 }
 
-/** An empty slider rests on its minimum, so a tap there fires no input event: record it here. */
-function commitIfEmpty(e: PointerEvent) {
-  if (currentValue.value === null) handleInput(e);
+function onPointerMove(e: PointerEvent) {
+  if (gesture.value !== 'pending') return;
+  const dx = Math.abs(e.clientX - startX);
+  const dy = Math.abs(e.clientY - startY);
+  if (dx > 8 && dx > dy) {
+    gesture.value = 'dragging';
+    if (pendingValue !== null) emit('update:modelValue', pendingValue);
+  }
+}
+
+function onPointerUp(e: PointerEvent) {
+  if (gesture.value === 'pending') {
+    // A tap: take the value the native control picked, or the minimum of an empty slider
+    emit('update:modelValue', pendingValue ?? Number((e.target as HTMLInputElement).value));
+  }
+  gesture.value = 'idle';
+}
+
+function handleInput(e: Event) {
+  const el = e.target as HTMLInputElement;
+  const val = Number(el.value);
+  if (gesture.value === 'pending') {
+    // Not yet a deliberate gesture: hold the value back and keep the control where it was
+    pendingValue = val;
+    el.value = String(currentValue.value ?? props.config.min);
+    return;
+  }
+  if (gesture.value === 'cancelled') {
+    el.value = String(currentValue.value ?? props.config.min);
+    return;
+  }
+  emit('update:modelValue', val);
 }
 </script>

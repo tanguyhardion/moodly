@@ -369,6 +369,8 @@
   background: transparent;
   opacity: 0;
   cursor: pointer;
+  /* Vertical swipes scroll the page; only sideways drags and taps reach the slider */
+  touch-action: pan-y;
 }
 .range-input::-webkit-slider-thumb {
   appearance: none;
