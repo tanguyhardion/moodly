@@ -178,6 +178,10 @@
                 </div>
               </div>
               <ToggleSwitch v-model="formData.multiline">Multiple lines</ToggleSwitch>
+              <ToggleSwitch v-model="formData.encrypted">
+                Lock with your password
+                <template #description>Encrypted on this device. Reading or writing it asks for your password again, and not even the server can read it.</template>
+              </ToggleSwitch>
             </template>
 
             <template v-if="formData.type === 'calculated'">
@@ -227,7 +231,7 @@
 </template>
 
 <script setup lang="ts">
-import type { MetricConfig, MetricType, CalculatedMetricConfig, ScaleInput } from '~/types';
+import type { MetricConfig, MetricType, CalculatedMetricConfig, TextMetricConfig, ScaleInput } from '~/types';
 import { METRIC_TYPE_OPTIONS } from '~/types';
 import { scaleSteps, suggestScaleInput } from '~/shared/scale';
 import { formatClockTime, usualTime } from '~/shared/time';
@@ -310,6 +314,7 @@ interface FormState {
   placeholder: string;
   maxLength: number | undefined;
   multiline: boolean;
+  encrypted: boolean;
   // Location metric fields
   enableWeather: boolean;
   // Time metric fields
@@ -339,6 +344,7 @@ const defaultForm = (): FormState => ({
   placeholder: '',
   maxLength: undefined,
   multiline: false,
+  encrypted: false,
   enableWeather: false,
   reminder: false,
   reminderNextDay: false,
@@ -412,6 +418,7 @@ watch(
         placeholder: (metric as any).placeholder ?? '',
         maxLength: (metric as any).maxLength ?? undefined,
         multiline: (metric as any).multiline ?? false,
+        encrypted: !!(metric as any).encrypted,
         enableWeather: (metric as any).enableWeather ?? false,
         reminder: !!(metric as any).reminder,
         reminderNextDay: !!(metric as any).reminder?.nextDay,
@@ -516,6 +523,10 @@ function confirmForm() {
         placeholder: f.placeholder || undefined,
         maxLength: f.maxLength || undefined,
         multiline: f.multiline,
+        // All protected notes share one salt, so a single password unlock opens them all
+        encrypted: f.encrypted
+          ? { salt: props.existingMetrics.find((m): m is TextMetricConfig => m.type === 'text' && !!m.encrypted)?.encrypted?.salt ?? useVault().saltForNewMetric() }
+          : undefined,
       } as MetricConfig;
       break;
     case 'calculated':

@@ -94,6 +94,12 @@ export interface TextMetricConfig extends MetricConfigBase {
   maxLength?: number;
   /** Whether to render as a multi-line textarea */
   multiline?: boolean;
+  /**
+   * End-to-end encrypted in the browser with a key derived from the master password: the
+   * server only stores an opaque envelope, so the note stays unreadable until the password
+   * is typed. The salt is public and shared by all encrypted metrics.
+   */
+  encrypted?: { salt: string };
 }
 
 // --- Calculated Metric Formula Types ---

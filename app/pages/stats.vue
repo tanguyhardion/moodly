@@ -193,6 +193,12 @@
           </template>
 
           <!-- Text -->
+          <template v-else-if="stats.type === 'text' && stats.metric.type === 'text' && stats.metric.encrypted && !notesUnlocked">
+            <button type="button" class="flex w-full flex-col items-center gap-1.5 rounded-2xl bg-surface-2 px-4 py-6 text-muted transition hover:bg-mood-soft" @click="requestUnlock()">
+              <Icon name="solar:lock-keyhole-bold" size="24" />
+              <span class="text-sm font-semibold">Locked. Enter your password to see these.</span>
+            </button>
+          </template>
           <template v-else-if="stats.type === 'text'">
             <div class="grid grid-cols-2 gap-2">
               <StatTile label="Written" :value="stats.fillCount" />
@@ -217,6 +223,7 @@ import { computeMetricStats, fmtStatValue as fmtNum, type MetricStats } from '~/
 
 const { entries, isLoading, isConfigLoading, metricConfigs } = useMoodly();
 const { moodColor } = useMoodTheme();
+const { isUnlocked: notesUnlocked, requestUnlock } = useVault();
 
 // ── Periods ──────────────────────────────────────────────────────────────────
 

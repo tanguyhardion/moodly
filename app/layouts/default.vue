@@ -2,6 +2,7 @@
   <div class="min-h-dvh">
     <PasswordGate @authenticated="handleAuthenticated" />
     <SettingsDialog v-model="showSettings" />
+    <VaultPrompt />
 
     <Navbar @openSettings="showSettings = true" />
 

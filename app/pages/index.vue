@@ -144,6 +144,7 @@ const {
   darkMode,
   isInitialized,
 } = useMoodly();
+const { protectNotes, unprotectNotes } = useEntries();
 
 /** Splits a group into runs so consecutive checkboxes sit together as chips. */
 function metricRuns(metrics: MetricConfig[]) {
@@ -415,11 +416,30 @@ watch(
     }
 
     if (!isInitializingEntry.value && isInitialized.value) {
-      saveDraft(selectedDateString.value, data);
+      // Protected notes never reach the draft: localStorage isn't encrypted
+      const draft = { ...data };
+      for (const m of metricConfigs.value) {
+        if (m.type === 'text' && m.encrypted) delete draft[m.id];
+      }
+      saveDraft(selectedDateString.value, draft);
     }
   },
   { deep: true },
 );
+
+// Notes opening shows them; locking again (idle, logout) takes them off the page
+const { isUnlocked: notesUnlocked, requestUnlock } = useVault();
+watch(notesUnlocked, (unlocked) => {
+  if (unlocked) {
+    loadEntryForDate(selectedDateString.value);
+    return;
+  }
+  const next = { ...entryData.value };
+  for (const m of metricConfigs.value) {
+    if (m.type === 'text' && m.encrypted) next[m.id] = null;
+  }
+  entryData.value = next;
+});
 
 function loadEntryForDate(dateStr: string, options: { ignoreDraft?: boolean } = {}) {
   isInitializingEntry.value = true;
@@ -473,9 +493,23 @@ function handleDiscardDraft() {
   showToastNotification('Draft discarded');
 }
 
+const isProtectedNote = (m: MetricConfig) => m.type === 'text' && !!m.encrypted;
+
 async function handleSaveConfig(metrics: MetricConfig[], newMainMetricId: string | null) {
   try {
+    const stillProtected = new Set(metrics.filter(isProtectedNote).map(m => m.id));
+    const unprotected = metricConfigs.value.filter(m => isProtectedNote(m) && !stillProtected.has(m.id) && metrics.some(n => n.id === m.id));
+    if (unprotected.length) {
+      // Opening the notes again needs the password
+      if (!(await requestUnlock())) {
+        showToastNotification('Unlock your notes to remove their protection', 'error');
+        return;
+      }
+      await unprotectNotes(unprotected.map(m => m.id));
+    }
     await saveConfig(metrics, newMainMetricId);
+    // Notes written before a metric was protected are encrypted now, or at the next unlock
+    if (stillProtected.size) await protectNotes();
     showToastNotification('Configuration saved!');
     // Re-init entry data with new metrics
     loadEntryForDate(selectedDateString.value);
