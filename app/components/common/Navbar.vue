@@ -17,6 +17,7 @@
           v-for="link in links"
           :key="link.to"
           :to="link.to"
+          @click="onLinkClick(link, $event)"
           class="relative flex items-center gap-1.5 rounded-full px-3.5 py-2 text-sm font-semibold transition-colors"
           :class="isActive(link) ? 'text-mood-ink' : 'text-ink/70 hover:text-ink'"
         >
@@ -53,6 +54,7 @@
       v-for="link in links"
       :key="link.to"
       :to="link.to"
+      @click="onLinkClick(link, $event)"
       class="tab relative flex flex-col items-center justify-center rounded-full text-[10.5px] font-semibold transition-[color,transform] active:scale-90"
       :class="isActive(link) ? 'text-mood-ink' : 'text-ink/60'"
     >
@@ -76,6 +78,16 @@ const links = [
 
 const isActive = (link: { to: string }) =>
   link.to === '/' ? route.path === '/' : route.path.startsWith(link.to);
+
+// Tapping Today while already on it jumps back to today's check-in, scrolled to the top
+const todayJump = useState('today-jump', () => 0);
+function onLinkClick(link: { to: string }, e: MouseEvent) {
+  if (link.to !== '/' || route.path !== '/') return;
+  e.preventDefault();
+  todayJump.value++;
+  if (route.query.date) navigateTo('/');
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
 
 const desktopNav = ref<HTMLElement | null>(null);
 const mobileNav = ref<HTMLElement | null>(null);

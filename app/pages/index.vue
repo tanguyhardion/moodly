@@ -293,6 +293,10 @@ function dateFromQuery(): Date {
 
 const selectedDate = ref(dateFromQuery());
 
+// The Today tab, tapped while already here, returns to the current day
+const todayJump = useState('today-jump', () => 0);
+watch(todayJump, () => (selectedDate.value = new Date()));
+
 const selectedDateString = computed(() =>
   getCurrentDateString(selectedDate.value)
 );

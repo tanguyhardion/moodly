@@ -2,7 +2,7 @@
   <!-- On <body>, so the Today page's swipe gesture never sees touches in here -->
   <Teleport to="body">
     <Transition name="fade">
-      <div v-if="promptOpen" class="overlay" @click.self="cancel">
+      <div v-if="promptOpen" class="overlay" :style="{ paddingBottom: `${keyboard}px` }" @click.self="cancel">
         <form class="sheet gap-4 p-6" role="dialog" aria-modal="true" aria-labelledby="vault-title" @submit.prevent="submit">
           <div class="flex items-start gap-3">
             <span class="grid size-11 shrink-0 place-items-center rounded-full bg-mood-soft text-mood-strong">
@@ -53,10 +53,27 @@ const error = ref("");
 const busy = ref(false);
 const input = ref<HTMLInputElement | null>(null);
 
+// Mobile keyboards can cover the page without resizing it, hiding the Unlock button.
+// Lift the sheet by however much of the layout viewport the keyboard takes up.
+const keyboard = ref(0);
+function syncKeyboard() {
+  const vv = window.visualViewport;
+  keyboard.value = vv ? Math.max(0, Math.round(window.innerHeight - vv.height - vv.offsetTop)) : 0;
+}
+onMounted(() => {
+  window.visualViewport?.addEventListener("resize", syncKeyboard);
+  window.visualViewport?.addEventListener("scroll", syncKeyboard);
+});
+onBeforeUnmount(() => {
+  window.visualViewport?.removeEventListener("resize", syncKeyboard);
+  window.visualViewport?.removeEventListener("scroll", syncKeyboard);
+});
+
 watch(promptOpen, (open) => {
   if (!open) return;
   password.value = "";
   error.value = "";
+  syncKeyboard();
   nextTick(() => input.value?.focus());
 });
 
