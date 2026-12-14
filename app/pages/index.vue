@@ -342,10 +342,15 @@ onMounted(() => {
 
   const observer = new IntersectionObserver(
     (entries) => {
-      const entry = entries[0];
+      // Several records can be batched for one target: the last one is the current state
+      const entry = entries[entries.length - 1];
       if (entry) {
+        // Compare against the root's top edge (viewport minus the navbar margin), not 0:
+        // the selector is shorter than that margin, so it can leave the root while its top
+        // is still >= 0, and the observer won't fire again as the page keeps scrolling down.
+        const rootTop = entry.rootBounds?.top ?? 0;
         showStickyHeader.value =
-          !entry.isIntersecting && entry.boundingClientRect.top < 0;
+          !entry.isIntersecting && entry.boundingClientRect.top < rootTop;
       }
     },
     { threshold: 0, rootMargin: "-80px 0px 0px 0px" } // Adjust rootMargin based on navbar height
@@ -361,7 +366,7 @@ onMounted(() => {
 
   const fabObserver = new IntersectionObserver(
     (entries) => {
-      const entry = entries[0];
+      const entry = entries[entries.length - 1];
       if (entry) {
         showFab.value = !entry.isIntersecting;
       }
